@@ -7,9 +7,11 @@ import { loadAndNormalizeAlarms, saveAlarms } from "@/utils/alarmStorage";
 export default function AlarmManager() {
   useEffect(() => {
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch((error) => {
-        console.error("Failed to register service worker", error);
-      });
+      navigator.serviceWorker
+        .register("/sw.js", { scope: "/", updateViaCache: "none" })
+        .catch((error) => {
+          console.error("Failed to register service worker", error);
+        });
     }
 
     const interval = setInterval(() => {

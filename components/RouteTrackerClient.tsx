@@ -2,15 +2,20 @@
 
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import AlarmButton from "@/components/AlarmButton";
-import TransferInfoSlideCard from "@/components/TransferInfoSlideCard";
-import { hmToSeconds, parseKSTDate, formatKSTTime } from "@/utils/subwayData";
+import { hmToSeconds, parseKSTDate, formatKSTTime } from "@/utils/subwayFormat";
 import { getLineColor, getLineNumberText } from "@/utils/subwayColors";
 import { getTransfersForRouteStation } from "@/utils/transferData";
 import { NormalizedTransferRecord } from "@/types/transfer";
 import { createClientError, extractClientErrorInfo, formatUserErrorMessage } from "@/utils/errorMessage";
 import { APP_CONFIG } from "@/utils/config";
+
+const TransferInfoSlideCard = dynamic(
+  () => import("@/components/TransferInfoSlideCard"),
+  { ssr: false }
+);
 
 interface Station {
   station_cd: string;
@@ -93,10 +98,11 @@ export default function RouteTrackerClient({
     });
   };
 
-  const handleRefresh = async () => {
+  const handleRefresh = async (isManual: boolean = false) => {
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/subway/position?lineName=${encodeURIComponent(lineName)}`);
+      const freshQuery = isManual ? "&fresh=1" : "";
+      const res = await fetch(`/api/subway/position?lineName=${encodeURIComponent(lineName)}${freshQuery}`);
       const data = await res.json();
       if (!res.ok) {
         throw createClientError(data.code ?? "SUBWAY_POSITION_FETCH_FAILED", data.error ?? "Failed to fetch");
@@ -155,8 +161,9 @@ export default function RouteTrackerClient({
       timestamp: Date.now(),
     };
     localStorage.setItem("lastRoute", JSON.stringify(lastRoute));
+    window.dispatchEvent(new Event("lastRouteUpdated"));
 
-    handleRefresh();
+    handleRefresh(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -247,7 +254,7 @@ export default function RouteTrackerClient({
             </div>
             <div className="flex flex-col items-center md:items-end gap-1.5 mt-4 md:mt-0">
               <button
-                onClick={handleRefresh}
+                onClick={() => handleRefresh(true)}
                 disabled={isLoading}
                 className={`bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl shadow-lg transition-all active:scale-95 flex items-center gap-2 w-full md:w-auto justify-center ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
@@ -448,13 +455,15 @@ export default function RouteTrackerClient({
       )}
 
       {/* 시나리오 1: 빠른 환승 정보 바텀 시트 */}
-      <TransferInfoSlideCard
-        isOpen={transferModal.isOpen}
-        stationName={transferModal.stationName}
-        currentLine={lineName}
-        transfers={transferModal.transfers}
-        onClose={() => setTransferModal((prev) => ({ ...prev, isOpen: false }))}
-      />
+      {transferModal.isOpen && (
+        <TransferInfoSlideCard
+          isOpen={transferModal.isOpen}
+          stationName={transferModal.stationName}
+          currentLine={lineName}
+          transfers={transferModal.transfers}
+          onClose={() => setTransferModal((prev) => ({ ...prev, isOpen: false }))}
+        />
+      )}
     </main>
   );
 }

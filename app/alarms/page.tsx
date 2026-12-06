@@ -1,16 +1,16 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import Header from "@/components/Header";
-import Navigation from "@/components/Navigation";
+import dynamic from "next/dynamic";
 import Footer from "@/components/Footer";
 import { SubwayAlarm } from "@/types/alarm";
 import { loadAndNormalizeAlarms, saveAlarms } from "@/utils/alarmStorage";
 import { createClientError, extractClientErrorInfo, formatUserErrorMessage } from "@/utils/errorMessage";
-import CustomAlarmModal from "@/components/CustomAlarmModal";
-import ConfirmModal from "@/components/ConfirmModal";
 import { setupSubwayAlarm } from "@/utils/alarmActions";
 import { purgeSensitiveOfflineCaches } from "@/utils/cachePurging";
+
+const CustomAlarmModal = dynamic(() => import("@/components/CustomAlarmModal"), { ssr: false });
+const ConfirmModal = dynamic(() => import("@/components/ConfirmModal"), { ssr: false });
 
 export default function AlarmsPage() {
   const [alarms, setAlarms] = useState<SubwayAlarm[]>(() => loadAndNormalizeAlarms());
@@ -140,9 +140,6 @@ export default function AlarmsPage() {
 
   return (
     <>
-      <Header />
-      <Navigation />
-
       <main className="flex-1 overflow-y-auto mt-16 pb-20 lg:pb-0 lg:ml-72 bg-surface min-h-screen">
         <div className="max-w-container-max mx-auto w-full p-4 md:p-lg flex flex-col gap-md min-h-[calc(100vh-4rem)]">
 
@@ -241,20 +238,24 @@ export default function AlarmsPage() {
         </div>
       </main>
 
-      <CustomAlarmModal
-        isOpen={isCustomModalOpen}
-        onConfirm={handleCustomConfirm}
-        onCancel={() => setIsCustomModalOpen(false)}
-      />
+      {isCustomModalOpen && (
+        <CustomAlarmModal
+          isOpen={isCustomModalOpen}
+          onConfirm={handleCustomConfirm}
+          onCancel={() => setIsCustomModalOpen(false)}
+        />
+      )}
 
-      <ConfirmModal
-        isOpen={isDeleteAllModalOpen}
-        title="알람 전체 삭제"
-        message="모든 알람 설정을 삭제하겠습니까?"
-        icon="delete_sweep"
-        onConfirm={() => void handleDeleteAll()}
-        onCancel={() => setIsDeleteAllModalOpen(false)}
-      />
+      {isDeleteAllModalOpen && (
+        <ConfirmModal
+          isOpen={isDeleteAllModalOpen}
+          title="알람 전체 삭제"
+          message="모든 알람 설정을 삭제하겠습니까?"
+          icon="delete_sweep"
+          onConfirm={() => void handleDeleteAll()}
+          onCancel={() => setIsDeleteAllModalOpen(false)}
+        />
+      )}
     </>
   );
 }

@@ -4,6 +4,7 @@ import { PositionQuerySchema } from "@/utils/apiValidation";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const rawLineName = searchParams.get("lineName") ?? "";
+  const fresh = searchParams.get("fresh") === "1";
 
   // 1. 엄격한 입력 유효성 검사 (Zod 도입)
   const validation = PositionQuerySchema.safeParse({ lineName: rawLineName });
@@ -25,12 +26,19 @@ export async function GET(request: Request) {
     );
   }
 
+  const cacheControl = fresh
+    ? "no-store"
+    : "public, s-maxage=5, stale-while-revalidate=10";
+
   try {
     const url = `http://swopenapi.seoul.go.kr/api/subway/${API_KEY}/json/realtimePosition/0/50/${encodeURIComponent(
       lineName
     )}`;
 
-    const response = await fetch(url, { cache: "no-store" });
+    const response = await fetch(
+      url,
+      fresh ? { cache: "no-store" } : { next: { revalidate: 5 } }
+    );
     const data = await response.json();
 
     // 2. 에러 메시지 위생화 (Error Sanitization) - 외부 raw JSON이나 원문 오류 클라이언트 노출 차단
@@ -43,10 +51,16 @@ export async function GET(request: Request) {
     }
 
     if (!data.realtimePositionList || data.realtimePositionList.length === 0) {
-      return NextResponse.json({ realtimePositionList: [] });
+      return NextResponse.json(
+        { realtimePositionList: [] },
+        { headers: { "Cache-Control": cacheControl } }
+      );
     }
 
-    return NextResponse.json({ realtimePositionList: data.realtimePositionList });
+    return NextResponse.json(
+      { realtimePositionList: data.realtimePositionList },
+      { headers: { "Cache-Control": cacheControl } }
+    );
   } catch (error) {
     console.error("[Subway Position Fetch Failed Error]", error);
     return NextResponse.json(

@@ -1,11 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { ArrivalGroup } from "@/types/subway";
+import { NormalizedTransferRecord } from "@/types/transfer";
 import { getLineColor, getLineNumberText } from "@/utils/subwayColors";
-import { getTransfersForLineDirection } from "@/utils/transferData";
-import TransferInfoSlideCard from "@/components/TransferInfoSlideCard";
 import Link from "next/link";
+
+const TransferInfoSlideCard = dynamic(
+  () => import("@/components/TransferInfoSlideCard"),
+  { ssr: false }
+);
 
 interface ArrivalCardProps {
   group: ArrivalGroup;
@@ -15,18 +20,26 @@ interface ArrivalCardProps {
 
 export default function ArrivalCard({ group, isExpanded, onToggle }: ArrivalCardProps) {
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
+  const [transfers, setTransfers] = useState<NormalizedTransferRecord[]>([]);
 
   const lineColor = getLineColor(group.lineName);
   const lineNumberText = getLineNumberText(group.lineName);
   const directionText = group.directionLabel || (group.updnLine === "0" ? "상행" : "하행");
 
   const currentStationName = group.arrivals[0]?.statnNm || "";
-  const transfers = getTransfersForLineDirection(
-    currentStationName,
-    group.lineName,
-    group.updnLine
-  );
-  const hasTransfer = transfers.length > 0;
+  const hasTransfer = Boolean(group.hasTransfer);
+
+  const handleOpenTransfer = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const { getTransfersForLineDirection } = await import("@/utils/transferData");
+    const loaded = getTransfersForLineDirection(
+      currentStationName,
+      group.lineName,
+      group.updnLine
+    );
+    setTransfers(loaded);
+    setIsTransferModalOpen(true);
+  };
 
   return (
     <>
@@ -52,10 +65,7 @@ export default function ArrivalCard({ group, isExpanded, onToggle }: ArrivalCard
             {hasTransfer && (
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsTransferModalOpen(true);
-                }}
+                onClick={handleOpenTransfer}
                 className="w-6 h-6 rounded-full inline-flex items-center justify-center text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/80 transition-all cursor-pointer shrink-0 shadow-xs active:scale-95"
                 title="빠른 환승 위치 확인"
                 aria-label="빠른 환승 위치 확인"
@@ -146,14 +156,16 @@ export default function ArrivalCard({ group, isExpanded, onToggle }: ArrivalCard
       </div>
 
       {/* 빠른 환승 정보 바텀시트 (경로추적페이지와 동일한 전체 목록 뷰) */}
-      <TransferInfoSlideCard
-        isOpen={isTransferModalOpen}
-        stationName={currentStationName}
-        currentLine={group.lineName}
-        currentDirection={directionText}
-        transfers={transfers}
-        onClose={() => setIsTransferModalOpen(false)}
-      />
+      {isTransferModalOpen && (
+        <TransferInfoSlideCard
+          isOpen={isTransferModalOpen}
+          stationName={currentStationName}
+          currentLine={group.lineName}
+          currentDirection={directionText}
+          transfers={transfers}
+          onClose={() => setIsTransferModalOpen(false)}
+        />
+      )}
     </>
   );
 }

@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import AlarmModal from "./AlarmModal";
-import CustomAlarmModal from "./CustomAlarmModal";
+import dynamic from "next/dynamic";
 import { setupSubwayAlarm } from "@/utils/alarmActions";
+
+const AlarmModal = dynamic(() => import("./AlarmModal"), { ssr: false });
+const CustomAlarmModal = dynamic(() => import("./CustomAlarmModal"), { ssr: false });
 
 interface AlarmButtonProps {
   stationName: string;
@@ -85,18 +87,22 @@ export default function AlarmButton({ stationName, timeString, arrivalTime, isMi
         {isMissingData ? '--:--' : timeString}
       </button>
 
-      <AlarmModal 
-        isOpen={isModalOpen}
-        stationName={stationName}
-        onConfirm={handleConfirm}
-        onCancel={handleCancel}
-      />
+      {isModalOpen && (
+        <AlarmModal 
+          isOpen={isModalOpen}
+          stationName={stationName}
+          onConfirm={handleConfirm}
+          onCancel={handleCancel}
+        />
+      )}
       
-      <CustomAlarmModal
-        isOpen={isCustomModalOpen}
-        onConfirm={handleCustomConfirm}
-        onCancel={handleCustomCancel}
-      />
+      {isCustomModalOpen && (
+        <CustomAlarmModal
+          isOpen={isCustomModalOpen}
+          onConfirm={handleCustomConfirm}
+          onCancel={handleCustomCancel}
+        />
+      )}
     </>
   );
 }

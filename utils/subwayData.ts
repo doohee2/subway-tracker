@@ -1,4 +1,21 @@
 import subwayDataJson from '../json/subway_data.json';
+import {
+  hmToSeconds,
+  secondsToHm,
+  extractCurrentStation,
+  parseKSTDate,
+  formatKSTTime,
+  getDirectionLabel,
+} from './subwayFormat';
+
+export {
+  hmToSeconds,
+  secondsToHm,
+  extractCurrentStation,
+  parseKSTDate,
+  formatKSTTime,
+  getDirectionLabel,
+};
 
 export interface StationEdge {
   to: string;
@@ -21,11 +38,36 @@ export interface StationInfo {
   edges?: StationEdge[];
 }
 
+let cachedStations: StationInfo[] | null = null;
+let cachedByLine: Map<string, StationInfo[]> | null = null;
+
 export function loadStationsData(): StationInfo[] {
-  return (subwayDataJson as any[]).map((d) => ({
+  if (cachedStations) return cachedStations;
+
+  cachedStations = (subwayDataJson as Array<Omit<StationInfo, 'station_nm'>>).map((d) => ({
     ...d,
     station_nm: d.station_name,
   })) as StationInfo[];
+
+  const byLine = new Map<string, StationInfo[]>();
+  for (const st of cachedStations) {
+    let list = byLine.get(st.line_num);
+    if (!list) {
+      list = [];
+      byLine.set(st.line_num, list);
+    }
+    list.push(st);
+  }
+  cachedByLine = byLine;
+
+  return cachedStations;
+}
+
+function getStationsByLine(normalizedLine: string): StationInfo[] {
+  if (!cachedByLine) {
+    loadStationsData();
+  }
+  return cachedByLine?.get(normalizedLine) ?? [];
 }
 
 // 노선 이름 표준화 (API 호선명 -> subway_data.json 호선명)
@@ -172,9 +214,8 @@ export function getStationsForLine(
   currentStationName?: string,
   bstatnNm?: string
 ): StationInfo[] {
-  const data = loadStationsData();
   const normalized = normalizeLineName(lineName);
-  const lineStations = data.filter((s) => s.line_num === normalized);
+  const lineStations = getStationsByLine(normalized);
   if (lineStations.length === 0) return [];
 
   const byCode = new Map<string, StationInfo>();
@@ -282,49 +323,7 @@ function populatePathEdgeTimes(path: StationInfo[], byCode: Map<string, StationI
   });
 }
 
-// 시간(M:SS)을 초 단위로 변환
-export function hmToSeconds(hm: string): number {
-  if (!hm || !hm.includes(':')) return 0;
-  const [m, s] = hm.split(':');
-  return parseInt(m, 10) * 60 + parseInt(s, 10);
-}
-
-// 초를 M:SS 형식으로 변환
-export function secondsToHm(totalSeconds: number): string {
-  const m = Math.floor(totalSeconds / 60);
-  const s = totalSeconds % 60;
-  return `${m}:${s.toString().padStart(2, '0')}`;
-}
-
-// 열차의 현재역 추출 (arvlMsg3 등에서 괄호 제외 추출)
-export function extractCurrentStation(msg: string): string {
-  if (!msg) return '';
-  // "성수 도착", "5분 후 (건대입구)", "[성수] 진입" 등의 패턴
-  const match = msg.match(/\((.*?)\)/) || msg.match(/\[(.*?)\]/);
-  if (match) return match[1].replace(/역$/, '');
-
-  // "성수 진입", "성수 도착", "성수"
-  const parts = msg.split(' ');
-  return parts[0].replace(/역$/, '').replace(/\[|\]/g, '');
-}
-
-// KST 시간 문자열을 Date 객체로 변환 (타임존 보정 포함)
-export function parseKSTDate(dateStr: string): Date {
-  if (!dateStr) return new Date();
-
-  // "2024-05-08 06:56:18.0" -> "2024/05/08 06:56:18"
-  const cleanStr = dateStr.split('.')[0].replace(/-/g, '/');
-
-  // 시스템 타임존에 관계없이 KST(+0900)로 파싱
-  return new Date(cleanStr + ' +0900');
-}
-
-// Date 객체를 HH:mm (KST 기준) 문자열로 변환
-export function formatKSTTime(date: Date): string {
-  // force KST (UTC+9) for display
-  const kstDate = new Date(date.getTime() + 9 * 60 * 60 * 1000);
-  return `${kstDate.getUTCHours().toString().padStart(2, '0')}:${kstDate.getUTCMinutes().toString().padStart(2, '0')}`;
-}
+// 순수 포맷/파싱 함수는 ./subwayFormat에서 import 후 상단에서 re-export 됨
 
 /**
  * 역 이름의 별칭(Alias)이 있는 경우 실제 이름(NM)으로 변환합니다.
@@ -354,16 +353,7 @@ export function getStationRealName(searchName: string): string {
   return searchName;
 }
 
-/**
- * 상하행 또는 순환선 라벨(상행, 하행, 내선순환, 외선순환)을 반환합니다.
- */
-export function getDirectionLabel(lineName: string, updnLine: string): string {
-  const isUp = updnLine === '0' || updnLine.includes('상행') || updnLine.includes('외선');
-  if (lineName.includes('2호선') || lineName.includes('02호선')) {
-    return isUp ? '외선순환' : '내선순환';
-  }
-  return isUp ? '상행' : '하행';
-}
+// getDirectionLabel은 ./subwayFormat에서 import 후 re-export 됨
 
 /**
  * 프로젝트 정적 노선 그래프 및 경로 탐색을 기반으로 다음 정차역명을 도출합니다.
@@ -378,8 +368,7 @@ export function getNextStation(
   if (!currentStationName) return '';
 
   const normalized = normalizeLineName(lineName);
-  const data = loadStationsData();
-  const lineStations = data.filter((s) => s.line_num === normalized);
+  const lineStations = getStationsByLine(normalized);
 
   if (lineStations.length > 0) {
     const byCode = new Map<string, StationInfo>();

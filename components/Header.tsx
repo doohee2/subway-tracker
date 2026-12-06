@@ -2,14 +2,18 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import { useRouter, usePathname } from "next/navigation";
 import { useTheme } from "./ThemeProvider";
 import { APP_CONFIG } from "@/utils/config";
 import { purgeSensitiveOfflineCaches } from "@/utils/cachePurging";
-import FavoritesModal from "./FavoritesModal";
-import TransferInfoSlideCard from "./TransferInfoSlideCard";
-import { getTransfersForLineDirection } from "@/utils/transferData";
 import { NormalizedTransferRecord } from "@/types/transfer";
+
+const FavoritesModal = dynamic(() => import("./FavoritesModal"), { ssr: false });
+const TransferInfoSlideCard = dynamic(
+  () => import("./TransferInfoSlideCard"),
+  { ssr: false }
+);
 
 export default function Header() {
   const router = useRouter();
@@ -43,11 +47,12 @@ export default function Header() {
     }
   };
 
-  const handleSelectTransfer = (
+  const handleSelectTransfer = async (
     stationName: string,
     lineName: string,
     direction?: string
   ) => {
+    const { getTransfersForLineDirection } = await import("@/utils/transferData");
     const records = getTransfersForLineDirection(stationName, lineName, direction);
     setActiveTransferModal({
       isOpen: true,
@@ -188,25 +193,29 @@ export default function Header() {
       )}
 
       {/* 즐겨찾기 관리 모달 */}
-      <FavoritesModal
-        isOpen={showFavorites}
-        isChildModalOpen={activeTransferModal.isOpen}
-        onClose={() => setShowFavorites(false)}
-        onSelectStation={handleSelectStation}
-        onSelectTransfer={handleSelectTransfer}
-      />
+      {showFavorites && (
+        <FavoritesModal
+          isOpen={showFavorites}
+          isChildModalOpen={activeTransferModal.isOpen}
+          onClose={() => setShowFavorites(false)}
+          onSelectStation={handleSelectStation}
+          onSelectTransfer={handleSelectTransfer}
+        />
+      )}
 
       {/* 즐겨찾기 목록에서 환승 항목 클릭 시 열리는 슬라이드 카드 */}
-      <TransferInfoSlideCard
-        isOpen={activeTransferModal.isOpen}
-        stationName={activeTransferModal.stationName}
-        currentLine={activeTransferModal.currentLine}
-        currentDirection={activeTransferModal.currentDirection}
-        transfers={activeTransferModal.transfers}
-        onClose={() =>
-          setActiveTransferModal((prev) => ({ ...prev, isOpen: false }))
-        }
-      />
+      {activeTransferModal.isOpen && (
+        <TransferInfoSlideCard
+          isOpen={activeTransferModal.isOpen}
+          stationName={activeTransferModal.stationName}
+          currentLine={activeTransferModal.currentLine}
+          currentDirection={activeTransferModal.currentDirection}
+          transfers={activeTransferModal.transfers}
+          onClose={() =>
+            setActiveTransferModal((prev) => ({ ...prev, isOpen: false }))
+          }
+        />
+      )}
     </header>
   );
 }

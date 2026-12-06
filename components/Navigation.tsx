@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import Link from "next/link";
 
 interface LastRoute {
   trainNo: string;
@@ -21,15 +22,19 @@ export default function Navigation() {
   const pathname = usePathname();
 
   useEffect(() => {
-    // 마지막 조회 경로 복원
-    const savedRoute = localStorage.getItem("lastRoute");
-    if (savedRoute) {
+    const syncLastRoute = () => {
+      const savedRoute = localStorage.getItem("lastRoute");
+      if (!savedRoute) {
+        setRouteHref("#");
+        return;
+      }
       try {
         const r: LastRoute = JSON.parse(savedRoute);
         const now = Date.now();
         if (r.timestamp && now - r.timestamp > 30 * 60 * 1000) {
           // 30분 이상 경과 시 초기화
           localStorage.removeItem("lastRoute");
+          setRouteHref("#");
         } else {
           const params = new URLSearchParams({
             lineName: r.lineName,
@@ -43,9 +48,17 @@ export default function Navigation() {
           });
           setRouteHref(`/route/${encodeURIComponent(r.trainNo)}?${params.toString()}`);
         }
-      } catch (e) { }
-    }
-  }, []);
+      } catch {
+        setRouteHref("#");
+      }
+    };
+
+    syncLastRoute();
+    window.addEventListener("lastRouteUpdated", syncLastRoute);
+    return () => {
+      window.removeEventListener("lastRouteUpdated", syncLastRoute);
+    };
+  }, [pathname]);
 
   return (
     <>
@@ -57,27 +70,30 @@ export default function Navigation() {
           </div>
         </div>
         <div className="flex-1 py-4 flex flex-col gap-2">
-          <a
+          <Link
             className={`flex items-center gap-3 px-6 py-3 font-sans text-sm font-semibold transition-all duration-300 ease-in-out ${pathname === '/' ? 'dark:bg-indigo-900/40 bg-indigo-50 dark:text-indigo-300 text-indigo-600 border-l-4 border-indigo-600' : 'dark:text-slate-400 text-slate-600 pl-4 dark:hover:bg-slate-800 hover:bg-slate-50'}`}
             href="/"
           >
             <span className="material-symbols-outlined">hub</span>
             트래커
-          </a>
-          <a
+          </Link>
+          <Link
             className={`flex items-center gap-3 px-6 py-3 font-sans text-sm font-semibold transition-all duration-300 ease-in-out ${pathname.startsWith('/route') ? 'dark:bg-indigo-900/40 bg-indigo-50 dark:text-indigo-300 text-indigo-600 border-l-4 border-indigo-600' : 'dark:text-slate-400 text-slate-600 pl-4 dark:hover:bg-slate-800 hover:bg-slate-50'}`}
             href={routeHref}
+            onClick={(e) => {
+              if (routeHref === "#") e.preventDefault();
+            }}
           >
             <span className="material-symbols-outlined">map</span>
             경로
-          </a>
-          <a
+          </Link>
+          <Link
             className={`flex items-center gap-3 px-6 py-3 font-sans text-sm font-semibold transition-all duration-300 ease-in-out ${pathname === '/alarms' ? 'dark:bg-indigo-900/40 bg-indigo-50 dark:text-indigo-300 text-indigo-600 border-l-4 border-indigo-600' : 'dark:text-slate-400 text-slate-600 pl-4 dark:hover:bg-slate-800 hover:bg-slate-50'}`}
             href="/alarms"
           >
             <span className="material-symbols-outlined">notifications</span>
             알림
-          </a>
+          </Link>
           <a
             className="flex items-center gap-3 px-6 py-3 dark:text-slate-400 text-slate-600 pl-4 dark:hover:bg-slate-800 hover:bg-slate-50 font-sans text-sm font-semibold transition-all duration-300 ease-in-out"
             href="http://www.seoulmetro.co.kr/kr/cyberStation.do"
@@ -92,7 +108,7 @@ export default function Navigation() {
 
       {/* BottomNavBar (Mobile) */}
       <nav className="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 py-2 lg:hidden dark:bg-slate-900/90 bg-white/90 backdrop-blur-md border-t dark:border-indigo-900/50 border-slate-200 shadow-[0_-4px_12px_rgba(0,0,0,0.05)] transition-colors">
-        <a
+        <Link
           className={`flex flex-col items-center justify-center px-3 py-1 transition-transform ${pathname === '/' ? 'dark:bg-indigo-900/30 bg-indigo-50 dark:text-indigo-300 text-indigo-600 rounded-xl active:scale-95' : 'text-slate-500 hover:text-indigo-500'}`}
           href="/"
         >
@@ -100,17 +116,20 @@ export default function Navigation() {
           <span className="text-[10px] font-bold uppercase tracking-widest mt-1">
             트래커
           </span>
-        </a>
-        <a
+        </Link>
+        <Link
           className={`flex flex-col items-center justify-center px-3 py-1 transition-transform ${pathname.startsWith('/route') ? 'dark:bg-indigo-900/30 bg-indigo-50 dark:text-indigo-300 text-indigo-600 rounded-xl active:scale-95' : 'text-slate-500 hover:text-indigo-500'}`}
           href={routeHref}
+          onClick={(e) => {
+            if (routeHref === "#") e.preventDefault();
+          }}
         >
           <span className="material-symbols-outlined">map</span>
           <span className="text-[10px] font-bold uppercase tracking-widest mt-1">
             경로
           </span>
-        </a>
-        <a
+        </Link>
+        <Link
           className={`flex flex-col items-center justify-center px-3 py-1 transition-transform ${pathname === '/alarms' ? 'dark:bg-indigo-900/30 bg-indigo-50 dark:text-indigo-300 text-indigo-600 rounded-xl active:scale-95' : 'text-slate-500 hover:text-indigo-500'}`}
           href="/alarms"
         >
@@ -118,7 +137,7 @@ export default function Navigation() {
           <span className="text-[10px] font-bold uppercase tracking-widest mt-1">
             알림
           </span>
-        </a>
+        </Link>
 
         <a
           className="flex flex-col items-center justify-center text-slate-500 hover:text-indigo-500"

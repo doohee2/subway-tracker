@@ -5,12 +5,12 @@ const nextConfig: NextConfig = {
   async headers() {
     const cspHeader = [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://storage.googleapis.com",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: blob: https:",
       "connect-src 'self' http://localhost:* https://* ws://localhost:* wss://*",
-      "worker-src 'self' blob: https://storage.googleapis.com",
+      "worker-src 'self' blob:",
       "frame-src 'self'",
       "object-src 'none'",
       "base-uri 'self'",
@@ -20,6 +20,24 @@ const nextConfig: NextConfig = {
     ].join("; ");
 
     return [
+      {
+        source: "/sw.js",
+        headers: [
+          {
+            key: "Content-Type",
+            value: "application/javascript; charset=utf-8",
+          },
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+          {
+            key: "Content-Security-Policy",
+            value:
+              "default-src 'self'; script-src 'self'; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com https:",
+          },
+        ],
+      },
       {
         source: "/:path*",
         headers: [

@@ -54,8 +54,9 @@
 │ • React 19 (Hooks, Context)  │ • Next.js Route Handlers     │
 │ • TypeScript 5               │ • Zod 4 (Strict Validation)  │
 │ • Tailwind CSS v4            │ • Upstash QStash SDK         │
-│ • Workbox 7 (Runtime Caching)│ • Web-Push (VAPID Signature) │
-│ • Material Symbols Outlined  │ • Seoul Open Data Subway API │
+│ • Native Cache API SW        │ • Web-Push (VAPID Signature) │
+│   (App Shell & Static Cache) │ • Seoul Open Data Subway API │
+│ • Material Symbols Subset    │                              │
 └──────────────────────────────┴──────────────────────────────┘
 ```
 
@@ -66,8 +67,8 @@
 *   **입력 검증 라이브러리**: **Zod 4.4.3** (API Request Body, Query, Path 안전 파싱)
 *   **백그라운드 스케줄링**: **@upstash/qstash 2.10.1** (서버리스 지연 푸시 예약 및 암호화 서명 검증)
 *   **웹 푸시**: **web-push 3.6.7** (RFC 8292 VAPID 표준 기반 Web Push 전송)
-*   **서비스 워커 및 PWA**: Workbox 7 (`workbox-sw.js`, Service Worker 기반 런타임 캐싱 이원화)
-*   **아이콘 및 폰트**: Google Fonts CDN (`Material Symbols Outlined`), `next/font/google` (`Inter`)
+*   **서비스 워커 및 PWA**: 순수 Cache API 기반 경량 서비스 워커 (`public/sw.js`, App Shell SWR, Navigation Preload, 정적 자산·폰트·외부 이미지 캐싱)
+*   **아이콘 및 폰트**: Google Fonts CDN (`Material Symbols Outlined` 33종 `icon_names` 서브셋 + `preconnect`), `next/font/google` (`Inter`)
 *   **패키지 관리 및 린터**: npm, ESLint 9 (`eslint.config.mjs`)
 
 ---
@@ -77,36 +78,37 @@
 ```text
 /subway tracker/
 ├── app/                              # Next.js App Router (페이지 및 API 엔드포인트)
-│   ├── layout.tsx                    # 전역 레이아웃 (공통 폰트, AlarmManager, ThemeProvider, Header, Navigation)
-│   ├── page.tsx                      # 메인 페이지 (역 검색, 실시간 도착 목록 렌더링)
+│   ├── layout.tsx                    # 전역 레이아웃 (Inter/Material Symbols 서브셋 + preconnect, viewport.themeColor, Early Fetch, Header, Navigation, ThemeProvider, AlarmManager)
+│   ├── page.tsx                      # 메인 페이지 (역 검색, SWR 스냅샷 즉시 복원, 스켈레톤 UI, 실시간 도착 목록)
 │   ├── globals.css                   # Tailwind v4 지시어 및 전역 다크모드 커스텀 변수
-│   ├── alarms/page.tsx               # 알림 목록 관리 페이지 (알람 추가, 단건/전체 삭제, PWA 설치 유도)
+│   ├── alarms/page.tsx               # 알림 목록 관리 페이지 (알람 추가, 단건/전체 삭제, PWA 설치 유도, 모달 동적 로딩)
 │   ├── route/[trainNo]/page.tsx      # 실시간 열차 경로 추적 페이지 (RouteTrackerClient 렌더링)
 │   └── api/                          # 서버리스 API 라우트
-│       ├── subway/route.ts           # 서울시 실시간 역 도착 정보 프록시 API (Zod 검증, 에러 위생화)
-│       ├── subway/position/route.ts  # 서울시 실시간 열차 위치 프록시 API (Zod 검증, 에러 위생화)
+│       ├── subway/route.ts           # 서울시 실시간 역 도착 정보 프록시 API (Zod 검증, 서버 측 역명/다음역/환승유무 보강, 5초 캐싱 및 ?fresh=1 지원, 에러 위생화)
+│       ├── subway/position/route.ts  # 서울시 실시간 열차 위치 프록시 API (Zod 검증, 5초 캐싱 및 ?fresh=1 지원, 에러 위생화)
 │       ├── alarm/reserve/route.ts    # QStash 지연 발송 예약 API (Zod 검증, QStash 클라이언트 연동)
 │       ├── alarm/cancel/route.ts     # QStash 예약 취소 API (404 예외 처리, 로컬 동기화)
 │       └── push/route.ts             # QStash 웹훅 수신 및 Web Push 실제 발송 API (서명 검증, Zod 검증)
 ├── components/                       # 재사용 가능한 React UI 컴포넌트
-│   ├── Header.tsx                    # 상단 헤더 (앱 로고 클릭 모달 트리거, 테마 토글, 즐겨찾기 별 버튼, 안내 모달)
+│   ├── Header.tsx                    # 상단 헤더 (앱 로고 클릭 모달, 테마 토글, 즐겨찾기/환승 모달 및 데이터 동적 로딩)
 │   ├── FavoritesModal.tsx            # 즐겨찾기 관리 모달 (핀 역 드래그 정렬/조회/삭제, 환승 즐겨찾기 1줄 조회/삭제)
-│   ├── Navigation.tsx                # 데스크톱 사이드바 & 모바일 하단 내비게이션 바 (최근 경로 30분 복원)
+│   ├── Navigation.tsx                # 데스크톱 사이드바 & 모바일 하단 내비게이션 바 (next/link SPA 전환, lastRouteUpdated 이벤트 동기화)
 │   ├── Footer.tsx                    # 하단 카피라이트 및 버전 정보
 │   ├── SearchSection.tsx             # 역 검색창, 추천 검색어 드롭다운, 최근 검색어 태그
-│   ├── ArrivalCard.tsx               # 도착 정보 카드 (노선별 배지, 열차 위치, 아코디언, 알람 버튼)
+│   ├── ArrivalCard.tsx               # 도착 정보 카드 (노선별 배지, 열차 위치, 아코디언, 환승 모달/데이터 지연 로딩)
 │   ├── RouteTrackerClient.tsx        # 열차 경로 시각화 타임라인, 역간 소요시간 계산, 도착 알람 설정
-│   ├── AlarmButton.tsx               # 도착 2분 전 알람 / 사용자 지정 알람 모달 분기 호출 버튼
+│   ├── AlarmButton.tsx               # 도착 2분 전 알람 / 사용자 지정 알람 모달(next/dynamic) 분기 호출 버튼
 │   ├── AlarmModal.tsx                # 실시간 도착 정보 연동 알람 설정 모달
 │   ├── CustomAlarmModal.tsx          # 사용자 직접 분(+X분) 지정 알람 설정 모달
 │   ├── ConfirmModal.tsx              # 범용 확인 모달 (알람 전체 삭제 등)
-│   ├── AlarmManager.tsx              # 전역 백그라운드 알람 감시자 (5초 주기 트리거, 만료 알람 자동 청소)
+│   ├── AlarmManager.tsx              # 전역 백그라운드 알람 감시자 (SW 등록 updateViaCache:none, 5초 주기 트리거, 만료 알람 자동 청소)
 │   ├── ThemeProvider.tsx             # 다크/라이트 모드 상태 관리 Context Provider
 │   └── UserAvatar.tsx                # 프로필 이미지 컴포넌트 (onError 감지 및 기본 아이콘 Fallback)
 ├── utils/                            # 비즈니스 로직 및 유틸리티 모듈
 │   ├── apiValidation.ts              # Zod 기반 API 입력값 검증 스키마 모음
 │   ├── alarmActions.ts               # 알람 등록 공통 함수 (로컬 vs QStash 분기, 중복 검사, VAPID 구독)
 │   ├── alarmStorage.ts               # 로컬 스토리지 알람 데이터 CRUD 및 정규화
+│   ├── arrivalCache.ts               # 최근 조회 역 도착 스냅샷 5분 TTL SWR 로컬 캐시
 │   ├── cachePurging.ts               # PWA 오프라인 캐시 소각 및 로컬 데이터 완전 초기화
 │   ├── config.ts                     # 전역 설정값 (APP_CONFIG: 버전, 공지 메시지)
 │   ├── errorMessage.ts               # 에러 메시지 생성 및 포맷팅 유틸
@@ -115,7 +117,9 @@
 │   ├── qstash.ts                     # Upstash QStash 인스턴스 및 Receiver 팩토리
 │   ├── stationHistory.ts             # 최근 검색 역 로컬 스토리지 입출력
 │   ├── subwayColors.ts               # 노선별 고유 헥스코드 및 UI 색상 매핑
-│   └── subwayData.ts                 # 정적 지하철 데이터 파싱, KST 시각 보정, 별칭 변환, 2/5호선 분기 처리
+│   ├── subwayData.ts                 # 정적 지하철 데이터 메모이제이션(cachedStations/cachedByLine), 별칭 변환, 2/5호선 분기 및 BFS 경로 탐색
+│   ├── subwayFormat.ts               # JSON 의존성 없는 순수 노선 ID 맵, KST 시각 파싱/포맷, 방향 라벨 유틸
+│   └── transferData.ts               # 정제 환승 데이터 인덱스 및 역/노선/방향별 조회 유틸 (클라이언트에서는 동적 import)
 ├── types/                            # TypeScript 타입 선언
 │   ├── alarm.ts                      # 알람, 웹푸시 구독, 페이로드, 에러코드 타입
 │   └── subway.ts                     # 서울시 공공데이터 API 응답 및 가공 지하철 데이터 타입
@@ -129,15 +133,15 @@
 │   ├── stations_nm_alias.json        # 역명 별칭 데이터
 │   └── adjust.json                   # 노선별 누락 구간 시간 보정 파라미터
 ├── public/                           # 정적 웹 자산
-│   ├── sw.js                         # 서비스 워커 (Workbox 이미지 캐싱, Web Push 이벤트 처리)
-│   ├── manifest.json                 # PWA 웹 매니페스트
-│   ├── apple-icon.png                # iOS 홈 화면 바로가기 아이콘
+│   ├── sw.js                         # 순수 Cache API 서비스 워커 (App Shell SWR, Navigation Preload, 정적 자산/폰트/외부 이미지 캐싱, Web Push 처리)
+│   ├── manifest.json                 # PWA 웹 매니페스트 (id/scope 명시, 다크 테마 스플래시 #020617 통일)
+│   ├── apple-icon.png                # iOS 홈 화면 바로가기 아이콘 (180×180 PNG 경량화, 23.8 KB)
 │   └── favicon.ico                   # 기본 파비콘
 ├── scripts/
 │   ├── generate_subway_data.js       # 정적 데이터 파일들을 통합 subway_data.json으로 빌드하는 스크립트
 │   └── preprocess_subway.py          # 코레일 엑셀 및 서울교통공사 CSV 시간표 전처리 파이썬 스크립트
 ├── timetable/                        # 시간표 원본 데이터셋 (코레일 다이어그램 엑셀, 서울교통공사 CSV)
-├── next.config.ts                    # Next.js 전역 설정 (6대 HTTP 보안 헤더, CSP, 허용 개발 오리진)
+├── next.config.ts                    # Next.js 전역 설정 (6대 HTTP 보안 헤더, CSP, /sw.js 전용 무캐시·CSP 헤더, 허용 개발 오리진)
 └── tsconfig.json                     # TypeScript 컴파일러 설정
 ```
 
@@ -194,12 +198,15 @@ Next.js App Router와 서버리스 함수 간의 경계를 보호하기 위한 �
 4.  **PWA 오프라인 캐시 소각 (Cache Purging)**:
     *   데이터 초기화, 최신 버전 업데이트 또는 알람 전체 삭제 시 `utils/cachePurging.ts` (`purgeSensitiveOfflineCaches`)를 호출하여 브라우저의 Cache Storage를 완전히 파괴 소각하는 보안 루틴을 도입했습니다.
 5.  **6대 강력 HTTP 보안 헤더 (`next.config.ts`)**:
-    *   CSP(Content-Security-Policy, Workbox 로드를 위한 `https://storage.googleapis.com` 및 `worker-src 'self' blob:` 허용 포함), HSTS, X-Frame-Options(`DENY`), X-Content-Type-Options(`nosniff`), Referrer-Policy, Permissions-Policy를 전역 라우트에 적용했습니다.
+    *   CSP(Content-Security-Policy — 외부 Workbox CDN 제거로 `https://storage.googleapis.com` 허용 제거, `worker-src 'self' blob:` 유지), HSTS, X-Frame-Options(`DENY`), X-Content-Type-Options(`nosniff`), Referrer-Policy, Permissions-Policy를 전역 라우트에 적용했습니다.
+    *   `/sw.js` 경로에는 브라우저가 항상 최신 서비스 워커 스크립트를 확인하도록 `Cache-Control: no-cache, no-store, must-revalidate`와 `Content-Type: application/javascript; charset=utf-8` 및 SW 전용 CSP(`connect-src`에 Google Fonts 및 HTTPS 허용)를 별도 적용했습니다.
 
-### 5.6. PWA 이미지 캐싱 이원화 전략 및 UI Fallback UX
-*   **서비스 워커(`public/sw.js`) 캐싱 이원화**:
-    *   **외부(Cross-Origin) 이미지 (`StaleWhileRevalidate`)**: 구글 OAuth 아바타 등 외부 도메인 이미지(`url.origin !== self.location.origin`)는 백그라운드에서 최신 이미지를 갱신받을 수 있도록 `StaleWhileRevalidate` 전략을 적용하고, Opaque(상태 0) 응답을 허용하며 TTL을 30일로 제한했습니다.
-    *   **내부(Self-Origin) 정적 자산 (`CacheFirst`)**: Next.js 정적 빌드 자산, 폰트, 로컬 이미지에는 1년짜리 `CacheFirst` 정책을 확정하여 오프라인 즉각 로딩 성능을 확보했습니다.
+### 5.6. PWA 다층 캐싱 전략 및 UI Fallback UX
+*   **순수 Cache API 기반 서비스 워커(`public/sw.js`) 캐싱 전략**:
+    *   **App Shell HTML (`app-shell-v2`)**: `/`, `/alarms` 네비게이션은 `url.pathname`을 키로 `Stale-While-Revalidate` 처리하여 재실행 시 즉시 렌더링하고 백그라운드 갱신하며(Navigation Preload 활용), `/route/...` 등 동적 경로는 2초 타임아웃 `NetworkFirst` + 캐시 폴백을 적용합니다. `/api/*`와 `/sw.js`는 가로채지 않고 통과시킵니다.
+    *   **내부(Self-Origin) 정적 자산 (`internal-static-immutable-assets`)**: `/_next/static/`, `/_next/image`, 로컬 CSS/Script/Font/Image/Manifest에 `CacheFirst` 정책을 적용해 오프라인 및 재방문 시 즉각 로딩합니다.
+    *   **Google Fonts (`google-fonts-cache`)**: `fonts.googleapis.com` CSS는 `Stale-While-Revalidate`, `fonts.gstatic.com` 폰트 바이너리는 `CacheFirst`(Opaque 허용)로 캐싱합니다.
+    *   **외부(Cross-Origin) 이미지 (`external-cross-origin-images`)**: 구글 OAuth 아바타 등 외부 도메인 이미지(`url.origin !== self.location.origin`)는 `Stale-While-Revalidate` 전략(Opaque 상태 0 및 200 허용)을 적용합니다.
 *   **프로필 엑박(Broken Image) 방어벽 (`UserAvatar.tsx`)**:
     *   외부 이미지 도달 실패 시 브라우저 기본 물음표(?) 엑박이 노출되지 않도록 `onError` 핸들러를 장착하고, 세련된 기본 아이콘(`account_circle`)으로 즉시 Fallback 렌더링하도록 개선했습니다.
 
@@ -269,7 +276,30 @@ Next.js App Router와 서버리스 함수 간의 경계를 보호하기 위한 �
     *   버튼 클릭 시 경로추적 페이지와 동일하게 하단 슬라이드업 바텀시트가 열리며, 추가적인 노선이나 방면 선택 단계 없이 해당 역과 방면에서 갈아탈 수 있는 **모든 환승 목적 노선, 목적 방면 및 빠른 하차문 번호(예: `🚪 7-1`, `🚪 모든 문`)**가 일체형 리스트로 즉시 노출됩니다.
 *   **디자인 시스템 및 PWA 0ms 오프라인 보장**:
     *   `createPortal(..., document.body)`(`z-[100]`) 기반으로 구현되어 상위 요소의 CSS 제약을 받지 않으며, 라이트 모드와 다크 모드에 완벽하게 대응합니다.
-    *   정제 데이터는 Next.js 정적 번들에 포함되어 Workbox 7(`public/sw.js`)의 1년 `CacheFirst` 정책으로 오프라인에서도 완전하게 동작합니다.
+    *   환승 UI 및 `transferData.ts`는 환승 버튼 클릭 시 동적 `import()` 및 `next/dynamic`으로 지연 로드되며, 한 번 로드된 정적 청크는 `public/sw.js`의 `CacheFirst` 정책으로 오프라인에서도 즉시 동작합니다.
+
+### 5.11. PWA 구동 속도 전면 최적화 (Startup Performance Optimization)
+PWA 콜드 스타트(홈 화면 실행 → 첫 화면 표시 → 실시간 도착 정보 표시)와 탭 전환 체감 속도를 높이기 위해 아래 6개 영역의 최적화를 일괄 적용했습니다.
+1.  **네이티브 서비스 워커 전환 및 App Shell 캐싱 (`public/sw.js`, `AlarmManager.tsx`)**:
+    *   외부 Workbox CDN `importScripts`를 제거해 SW 콜드 부팅 및 외부 네트워크 의존성을 없애고, `/`, `/alarms` HTML App Shell `Stale-While-Revalidate` + Navigation Preload + `updateViaCache: "none"` 등록으로 재실행 시 첫 화면(FCP) 대기 시간을 제거했습니다.
+2.  **Material Symbols 33종 폰트 서브셋팅 & `preconnect` (`app/layout.tsx`)**:
+    *   수 MB 규모의 전체 가변 폰트 대신 실제 사용 중인 33개 아이콘만 알파벳 순으로 `icon_names=` 쿼리에 지정하고 `fonts.googleapis.com` / `fonts.gstatic.com` `preconnect` 및 SW 폰트 캐싱을 연결해 아이콘 폰트 전송량과 렌더 블로킹을 대폭 축소했습니다.
+3.  **초기 JS 번들 경량화 & 서버 측 보강 (`subwayFormat.ts`, `app/api/subway/route.ts`, `next/dynamic`)**:
+    *   `utils/subwayData.ts`에서 JSON 의존성이 없는 순수 함수(`SUBWAY_LINE_ID_MAP`, `parseKSTDate`, `formatKSTTime`, `getDirectionLabel` 등)를 `utils/subwayFormat.ts`로 분리하고, `loadStationsData()`와 노선별 인덱스를 모듈 레벨에 메모이제이션했습니다.
+    *   역명 정규화(`resolvedStation`), 다음역(`nextStationName`), 환승 유무(`hasTransfer`) 계산을 `/api/subway` 서버 라우트로 이관해 `/` 초기 클라이언트 번들에서 `subway_data.json`(349 KB)과 `subway_transfer_data.json`(150 KB)을 완전히 제거했습니다.
+    *   `FavoritesModal`, `TransferInfoSlideCard`, `AlarmModal`, `CustomAlarmModal`, `ConfirmModal`을 `next/dynamic(..., { ssr: false })` + 조건부 마운트로 분리하고, `transferData.ts`는 사용자가 환승 버튼을 눌렀을 때만 동적 `import()`로 로드합니다.
+4.  **첫 화면 데이터 워터폴 제거 — Early Fetch & 5분 SWR 캐시 & 단기 API 캐싱 (`arrivalCache.ts`, `app/page.tsx`, `app/layout.tsx`)**:
+    *   `app/layout.tsx` `<head>`의 경량 인라인 스크립트에서 JS 번들 다운로드와 병렬로 `window.__INITIAL_SUBWAY_FETCH__` 요청을 선실행하고, `app/page.tsx` 마운트 시 이를 즉시 소비합니다.
+    *   최근 5분 이내 도착 스냅샷(`lastArrivalSnapshot`)을 `localStorage`에 저장해 재실행 시 기존 도착 카드를 즉시(0ms) 먼저 렌더링한 뒤 백그라운드로 갱신하며, 캐시가 없을 때는 스켈레톤 UI를 표시합니다.
+    *   `/api/subway` 및 `/api/subway/position`은 기본 조회 시 5초 캐시(`next: { revalidate: 5 }`, `s-maxage=5, stale-while-revalidate=10`)를 활용하고, 사용자 명시적 새로고침(`?fresh=1`) 시에는 `no-store`로 우회합니다.
+5.  **앱 내 SPA 전환 & 레이아웃 통합 (`Navigation.tsx`, `app/layout.tsx`, `app/route/[trainNo]/page.tsx`)**:
+    *   `Navigation.tsx`의 내부 페이지 이동 링크(`/`, `/route/...`, `/alarms`)를 `next/link` `<Link>`로 교체하고, `<Header />`와 `<Navigation />`을 `app/layout.tsx`로 통합해 탭 전환 시 전체 리로드 및 중복 내비게이션 마크업(`app/route/[trainNo]/page.tsx` 하단 중복 `<nav>`)을 제거했습니다.
+6.  **PWA 스플래시 색상 통일 & 아이콘 경량화 (`manifest.json`, `apple-icon.png`)**:
+    *   `manifest.json`의 `background_color`/`theme_color`와 `layout.tsx` `viewport.themeColor`를 기본 다크 배경(`#020617`)에 맞춰 초기 구동 시 흰 화면 번쩍임을 제거하고, `public/apple-icon.png`를 `2048×2048`에서 `180×180`으로 리사이즈했습니다.
+*   **측정된 번들·에셋 개선 수치 (Next.js 16 Turbopack 프로덕션 빌드 기준)**:
+    *   `/` 초기 모던 브라우저 로드 크기(`noModule` 폴리필 제외): **`968.3 KB raw (204.2 KB gzip)` → `627.0 KB raw (170.9 KB gzip)`** (`-341.3 KB raw`, **-35.2%**)
+    *   `/`·`/alarms` 초기 청크 내 대용량 JSON(`subway_data.json`, `subway_transfer_data.json`) 포함 여부: **0건 (완전 제거)**
+    *   `public/apple-icon.png` 용량: **`3,921.2 KB` → `23.82 KB`** (`180×180`, **-99.4%**)
 
 ---
 
@@ -308,6 +338,10 @@ Next.js App Router와 서버리스 함수 간의 경계를 보호하기 위한 �
     npx tsc --noEmit
     ```
 *   `any` 타입의 무분별한 사용을 지양하고, `types/subway.ts` 및 `types/alarm.ts`에 정의된 정규 인터페이스를 활용하여 타입 안정성을 유지합니다.
+
+### 6.5. PWA 성능 유지 및 아이콘 서브셋 관리 주의사항
+*   **Material Symbols 아이콘 추가 규칙 (`app/layout.tsx`)**: Google Fonts CSS2 `icon_names=` 파라미터는 **엄격한 알파벳 오름차순**만 허용합니다. 새로운 Material Symbols 아이콘을 UI에 추가할 때는 반드시 `MATERIAL_SYMBOL_ICONS` 배열에 **알파벳 순서대로** 함께 등록해야 아이콘이 깨지지 않습니다.
+*   **초기 번들 JSON 유입 방지**: `app/page.tsx`, `components/Header.tsx`, `components/ArrivalCard.tsx` 등 초기 진입 경로의 Client Component에서 `utils/subwayData.ts`(349 KB JSON)나 `utils/transferData.ts`(150 KB JSON)를 정적 `import`하지 않도록 주의합니다. 순수 시간/방향 유틸은 `utils/subwayFormat.ts`를 사용하고, 정적 데이터 조회는 서버 라우트(`/api/subway`)나 클릭 시점의 동적 `import()`를 통해 처리합니다.
 
 ---
 

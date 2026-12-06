@@ -1,15 +1,20 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import Header from "@/components/Header";
-import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import SearchSection from "@/components/SearchSection";
 import ArrivalCard from "@/components/ArrivalCard";
 import { ArrivalGroup, RealtimeArrival } from "@/types/subway";
-import { parseKSTDate, formatKSTTime, getStationRealName, getNextStation, getDirectionLabel } from "@/utils/subwayData";
+import {
+  parseKSTDate,
+  formatKSTTime,
+  getDirectionLabel,
+  SUBWAY_LINE_ID_MAP,
+  isUpboundDirection,
+} from "@/utils/subwayFormat";
 import { getLineColor, getLineNumberText } from "@/utils/subwayColors";
 import { createClientError, extractClientErrorInfo, formatUserErrorMessage } from "@/utils/errorMessage";
+import { loadArrivalSnapshot, saveArrivalSnapshot } from "@/utils/arrivalCache";
 import {
   StationRecord,
   loadPinnedStations,
@@ -22,6 +27,15 @@ import {
   recordSearch,
   togglePin,
 } from "@/utils/stationHistory";
+
+declare global {
+  interface Window {
+    __INITIAL_SUBWAY_FETCH__?: {
+      station: string;
+      promise: Promise<Response>;
+    };
+  }
+}
 
 const getGroupKey = (group: ArrivalGroup) =>
   `${group.lineName}_${group.updnLine ?? ""}`;
@@ -99,27 +113,54 @@ export default function Home() {
     savePinnedStations(pinned);
   };
 
-  const handleSearch = async (station: string, targetLine: string = "ALL") => {
+  const handleSearch = async (
+    station: string,
+    targetLine: string = "ALL",
+    options?: { fresh?: boolean; preserveExisting?: boolean }
+  ) => {
     if (!station) return;
 
-    const realStationName = getStationRealName(station);
-    const isDifferentStation = realStationName !== currentStation;
+    const preserveExisting = Boolean(options?.preserveExisting);
+    const isFresh = Boolean(options?.fresh);
+    const trimmedStation = station.trim();
+    const isDifferentStation = trimmedStation !== currentStation;
 
-    setCurrentStation(realStationName);
-    setStatus({ type: "loading", message: "조회 중입니다..." });
-    if (isDifferentStation) {
+    setCurrentStation(trimmedStation);
+    setStatus({
+      type: "loading",
+      message: preserveExisting ? "최신 도착 정보 갱신 중..." : "조회 중입니다...",
+    });
+    if (isDifferentStation && !preserveExisting) {
       setArrivalGroups([]);
     }
 
     try {
-      const res = await fetch(`/api/subway?station=${encodeURIComponent(realStationName)}`);
+      let resPromise: Promise<Response>;
+      if (
+        !isFresh &&
+        typeof window !== "undefined" &&
+        window.__INITIAL_SUBWAY_FETCH__?.station === trimmedStation
+      ) {
+        resPromise = window.__INITIAL_SUBWAY_FETCH__.promise;
+        delete window.__INITIAL_SUBWAY_FETCH__;
+      } else {
+        const freshQuery = isFresh ? "&fresh=1" : "";
+        resPromise = fetch(`/api/subway?station=${encodeURIComponent(trimmedStation)}${freshQuery}`);
+      }
+
+      const res = await resPromise;
       const data = await res.json();
 
       if (!res.ok) {
         throw createClientError(data.code ?? "SUBWAY_FETCH_FAILED", data.error || "도착 정보를 불러오지 못했습니다.");
       }
 
+      const resolvedStation: string = data.resolvedStation || trimmedStation;
+      const groupMeta: Record<string, { nextStationName?: string; hasTransfer?: boolean }> =
+        data.groupMeta || {};
+
       if (!data.realtimeArrivalList || data.realtimeArrivalList.length === 0) {
+        setCurrentStation(resolvedStation);
         setStatus({
           type: "error",
           message: "검색 결과가 없습니다. 역 이름을 다시 확인해주세요.",
@@ -127,50 +168,35 @@ export default function Home() {
         return;
       }
 
-      saveRecentSearch(realStationName);
+      setCurrentStation(resolvedStation);
+      saveRecentSearch(resolvedStation);
 
       const groupsMap = new Map<string, ArrivalGroup>();
 
       data.realtimeArrivalList.forEach((item: RealtimeArrival) => {
-        let lineName = item.subwayId;
-        const lineIdMap: Record<string, string> = {
-          "1001": "1호선", "1002": "2호선", "1003": "3호선", "1004": "4호선",
-          "1005": "5호선", "1006": "6호선", "1007": "7호선", "1008": "8호선",
-          "1009": "9호선", "1063": "경의중앙선", "1065": "공항철도", "1067": "경춘선",
-          "1075": "수인분당선", "1077": "신분당선", "1092": "우이신설선", "1093": "서해선"
-        };
-        if (lineIdMap[item.subwayId]) {
-          lineName = lineIdMap[item.subwayId];
-        }
-
-        const isUp = item.updnLine === "0" || item.updnLine.includes("상행") || item.updnLine.includes("외선");
-        const normalizedUpdn = isUp ? "0" : "1";
+        const lineName = SUBWAY_LINE_ID_MAP[item.subwayId] || item.subwayId;
+        const normalizedUpdn = isUpboundDirection(item.updnLine) ? "0" : "1";
         const groupKey = `${lineName}_${normalizedUpdn}`;
 
         if (!groupsMap.has(groupKey)) {
           const directionLabel = getDirectionLabel(lineName, normalizedUpdn);
-          const nextStation = getNextStation(
-            realStationName,
-            lineName,
-            normalizedUpdn,
-            item.bstatnNm,
-            item.trainLineNm
-          );
+          const meta = groupMeta[groupKey];
 
           groupsMap.set(groupKey, {
             lineName,
             lineNumber: lineName,
             destination: item.trainLineNm,
             directionLabel,
-            nextStationName: nextStation,
+            nextStationName: meta?.nextStationName || "",
             updnLine: normalizedUpdn,
+            hasTransfer: Boolean(meta?.hasTransfer),
             arrivals: [],
           });
         }
 
         const group = groupsMap.get(groupKey)!;
 
-        let estTime = item.arvlMsg2;
+        const estTime = item.arvlMsg2;
         let isUrgent = false;
 
         if (estTime.includes("진입") || estTime.includes("도착") || estTime.includes("전역")) {
@@ -200,7 +226,7 @@ export default function Home() {
           updnLine: normalizedUpdn,
           bstatnNm: item.bstatnNm,
           subwayId: item.subwayId,
-          statnNm: realStationName,
+          statnNm: resolvedStation,
           recptnDt: item.recptnDt,
           calculatedArrivalTime,
           btrainSttus: rawSttus,
@@ -224,17 +250,6 @@ export default function Home() {
         if (destNames.length > 0) {
           group.destination = `${destNames.slice(0, 3).join(" · ")} 방면`;
         }
-
-        // 3. 다음역이 아직 비어있다면 보강
-        if (!group.nextStationName) {
-          group.nextStationName = getNextStation(
-            realStationName,
-            group.lineName,
-            group.updnLine ?? "0",
-            group.arrivals[0]?.bstatnNm,
-            group.arrivals[0]?.destination
-          );
-        }
       });
 
       const parsedGroups = Array.from(groupsMap.values());
@@ -256,12 +271,20 @@ export default function Home() {
           const firstRecptnDt = data.realtimeArrivalList[0].recptnDt;
           const recptnTime = parseKSTDate(firstRecptnDt);
           timeStr = `${formatKSTTime(recptnTime)} 기준`;
-        } catch (e) {
+        } catch {
           timeStr = `${formatKSTTime(new Date())} 기준`;
         }
       }
 
-      const stationDisplayName = realStationName.endsWith("역") ? realStationName : `${realStationName}역`;
+      saveArrivalSnapshot({
+        station: resolvedStation,
+        queryStation: trimmedStation,
+        groups: parsedGroups,
+        statusTime: timeStr,
+        fetchedAt: Date.now(),
+      });
+
+      const stationDisplayName = resolvedStation.endsWith("역") ? resolvedStation : `${resolvedStation}역`;
 
       setStatus({
         type: "success",
@@ -293,15 +316,23 @@ export default function Home() {
 
     const params = new URLSearchParams(window.location.search);
     const stationParam = params.get("station");
+    const mostRecent = getMostRecentStation(recent, pinned);
+    const targetStation = stationParam || (mostRecent && mostRecent.timestamp > 0 ? mostRecent.name : "");
 
-    if (stationParam) {
-      setInitialSearchValue(stationParam);
-      handleSearch(stationParam);
-    } else {
-      const mostRecent = getMostRecentStation(recent, pinned);
-      if (mostRecent && mostRecent.timestamp > 0) {
-        setInitialSearchValue(mostRecent.name);
-        handleSearch(mostRecent.name);
+    if (targetStation) {
+      const snapshot = loadArrivalSnapshot(targetStation);
+      if (snapshot && snapshot.groups.length > 0) {
+        setCurrentStation(snapshot.station);
+        setInitialSearchValue(snapshot.station);
+        setArrivalGroups(snapshot.groups);
+        const nextDisplay = getDisplayGroups(snapshot.groups, "ALL", directionOrder);
+        if (nextDisplay.length > 0) {
+          setExpandedGroups(new Set([getGroupKey(nextDisplay[0])]));
+        }
+        handleSearch(targetStation, "ALL", { preserveExisting: true });
+      } else {
+        setInitialSearchValue(targetStation);
+        handleSearch(targetStation);
       }
     }
 
@@ -355,7 +386,7 @@ export default function Home() {
     }
 
     if (currentStation) {
-      handleSearch(currentStation, line);
+      handleSearch(currentStation, line, { fresh: true, preserveExisting: true });
     }
   };
 
@@ -374,10 +405,6 @@ export default function Home() {
   const displayGroups = getDisplayGroups(arrivalGroups, selectedLine, directionOrder);
 
   return (
-    <>
-      <Header />
-      <Navigation />
-
       <main className="flex-1 overflow-y-auto mt-16 pb-20 lg:pb-0 lg:ml-72 bg-surface">
         <div className="max-w-container-max mx-auto w-full p-4 md:p-lg flex flex-col gap-md min-h-[calc(100vh-4rem)]">
           <SearchSection
@@ -392,6 +419,34 @@ export default function Home() {
             initialValue={initialSearchValue}
             status={status}
           />
+
+          {status.type === "loading" && arrivalGroups.length === 0 && (
+            <section className="flex flex-col gap-md mt-6" aria-label="도착 정보 로딩 중">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-md items-start">
+                {[0, 1, 2].map((idx) => (
+                  <div
+                    key={idx}
+                    className="bg-surface-container-lowest rounded-lg border border-surface-container-high overflow-hidden animate-pulse"
+                  >
+                    <div className="p-sm border-b border-surface-container-high bg-surface-container-low flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <div className="w-6 h-6 rounded-full bg-surface-container-high" />
+                        <div className="h-4 w-16 rounded bg-surface-container-high" />
+                        <div className="h-4 w-10 rounded bg-surface-container-high" />
+                      </div>
+                      <div className="h-4 w-20 rounded bg-surface-container-high" />
+                    </div>
+                    {idx === 0 && (
+                      <div className="p-sm flex flex-col gap-2">
+                        <div className="h-10 rounded bg-surface-container" />
+                        <div className="h-10 rounded bg-surface-container" />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {arrivalGroups.length > 0 && (
             <section className="flex flex-col gap-md mt-6">
@@ -476,6 +531,5 @@ export default function Home() {
           <Footer />
         </div>
       </main>
-    </>
   );
 }

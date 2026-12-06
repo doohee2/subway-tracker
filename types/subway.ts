@@ -51,5 +51,6 @@ export interface ArrivalGroup {
   directionLabel?: string; // 상하행/순환 라벨 (상행, 하행, 내선순환, 외선순환)
   nextStationName?: string; // 다음 정차역명 (ex. 종각, 서울역, 을지로입구)
   updnLine?: string; // 상하행선구분 (0: 상행/내선, 1: 하행/외선)
+  hasTransfer?: boolean; // 해당 역·노선·방향 환승 정보 존재 여부
   arrivals: ArrivalItem[];
 }
