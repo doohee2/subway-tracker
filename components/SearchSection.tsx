@@ -2,6 +2,7 @@ import { useState, useEffect, KeyboardEvent } from "react";
 
 interface SearchSectionProps {
   onSearch: (station: string) => void;
+  onRefresh?: () => void;
   recentSearches: string[];
   onRecentClick: (station: string) => void;
   pinnedStations: string[];
@@ -16,6 +17,7 @@ interface SearchSectionProps {
 
 export default function SearchSection({
   onSearch,
+  onRefresh,
   recentSearches,
   onRecentClick,
   pinnedStations,
@@ -100,17 +102,26 @@ export default function SearchSection({
       )}
 
       {status.type === "success" && (
-        <div className="mt-2 flex items-center justify-between p-3 rounded-lg dark:bg-emerald-900/30 bg-emerald-50 dark:text-emerald-400 text-emerald-800 border dark:border-emerald-800/50 border-emerald-200">
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined dark:text-emerald-400 text-emerald-600">
+        <div className="mt-2 flex items-center justify-between gap-2 p-3 rounded-lg dark:bg-emerald-900/30 bg-emerald-50 dark:text-emerald-400 text-emerald-800 border dark:border-emerald-800/50 border-emerald-200">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="material-symbols-outlined dark:text-emerald-400 text-emerald-600 shrink-0">
               check_circle
             </span>
-            <span className="font-body-sm text-body-sm font-medium">
+            <span className="font-body-sm text-body-sm font-medium truncate">
               {status.message}
             </span>
           </div>
           {status.time && (
-            <span className="text-xs dark:text-emerald-500/70 text-emerald-600/80">{status.time}</span>
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium dark:bg-emerald-800/40 bg-emerald-100/80 dark:text-emerald-300 text-emerald-700 hover:bg-emerald-200/80 dark:hover:bg-emerald-800/70 border dark:border-emerald-700/50 border-emerald-300/70 transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+              title="실시간 도착 정보 새로고침"
+              aria-label="실시간 도착 정보 새로고침"
+            >
+              <span className="material-symbols-outlined text-[15px]">refresh</span>
+              <span>{status.time}</span>
+            </button>
           )}
         </div>
       )}

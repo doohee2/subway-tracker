@@ -409,6 +409,11 @@ export default function Home() {
         <div className="max-w-container-max mx-auto w-full p-4 md:p-lg flex flex-col gap-md min-h-[calc(100vh-4rem)]">
           <SearchSection
             onSearch={handleSearch}
+            onRefresh={() => {
+              if (currentStation) {
+                handleSearch(currentStation, selectedLine, { fresh: true, preserveExisting: true });
+              }
+            }}
             recentSearches={orderedStations.map((s) => s.name)}
             pinnedStations={pinnedStationNames}
             onPinToggle={handlePinToggle}
