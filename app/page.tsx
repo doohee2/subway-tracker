@@ -6,7 +6,8 @@ import SearchSection from "@/components/SearchSection";
 import ArrivalCard from "@/components/ArrivalCard";
 import { ArrivalGroup, RealtimeArrival } from "@/types/subway";
 import {
-  parseKSTDate,
+  parseValidKSTDate,
+  getLatestReceptionDate,
   formatKSTTime,
   getDirectionLabel,
   SUBWAY_LINE_ID_MAP,
@@ -32,6 +33,7 @@ declare global {
   interface Window {
     __INITIAL_SUBWAY_FETCH__?: {
       station: string;
+      startedAt?: number;
       promise: Promise<Response>;
     };
   }
@@ -84,6 +86,8 @@ export default function Home() {
 
   const recentRef = useRef<StationRecord[]>([]);
   const pinnedRef = useRef<StationRecord[]>([]);
+  const searchRequestIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     recentRef.current = recentSearches;
@@ -125,6 +129,11 @@ export default function Home() {
     const trimmedStation = station.trim();
     const isDifferentStation = trimmedStation !== currentStation;
 
+    const requestId = ++searchRequestIdRef.current;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setCurrentStation(trimmedStation);
     setStatus({
       type: "loading",
@@ -136,20 +145,29 @@ export default function Home() {
 
     try {
       let resPromise: Promise<Response>;
-      if (
-        !isFresh &&
-        typeof window !== "undefined" &&
-        window.__INITIAL_SUBWAY_FETCH__?.station === trimmedStation
-      ) {
-        resPromise = window.__INITIAL_SUBWAY_FETCH__.promise;
+      const initialFetch =
+        typeof window !== "undefined" ? window.__INITIAL_SUBWAY_FETCH__ : undefined;
+      if (typeof window !== "undefined" && initialFetch) {
         delete window.__INITIAL_SUBWAY_FETCH__;
+      }
+
+      const isInitialFetchFresh =
+        initialFetch &&
+        (!initialFetch.startedAt || Date.now() - initialFetch.startedAt < 10_000);
+
+      if (!isFresh && initialFetch && isInitialFetchFresh && initialFetch.station === trimmedStation) {
+        resPromise = initialFetch.promise;
       } else {
         const freshQuery = isFresh ? "&fresh=1" : "";
-        resPromise = fetch(`/api/subway?station=${encodeURIComponent(trimmedStation)}${freshQuery}`);
+        resPromise = fetch(`/api/subway?station=${encodeURIComponent(trimmedStation)}${freshQuery}`, {
+          signal: controller.signal,
+        });
       }
 
       const res = await resPromise;
       const data = await res.json();
+
+      if (requestId !== searchRequestIdRef.current) return;
 
       if (!res.ok) {
         throw createClientError(data.code ?? "SUBWAY_FETCH_FAILED", data.error || "도착 정보를 불러오지 못했습니다.");
@@ -205,12 +223,11 @@ export default function Home() {
 
         let calculatedArrivalTime = "";
         if (item.barvlDt && item.barvlDt !== "0") {
-          try {
-            const recptnTime = parseKSTDate(item.recptnDt);
-            const arrivalDate = new Date(recptnTime.getTime() + parseInt(item.barvlDt) * 1000);
+          const recptnTime = parseValidKSTDate(item.recptnDt);
+          const barvlSeconds = parseInt(item.barvlDt, 10);
+          if (recptnTime && !Number.isNaN(barvlSeconds)) {
+            const arrivalDate = new Date(recptnTime.getTime() + barvlSeconds * 1000);
             calculatedArrivalTime = formatKSTTime(arrivalDate);
-          } catch (e) {
-            console.error("Time calculation error:", e);
           }
         }
 
@@ -267,13 +284,18 @@ export default function Home() {
 
       let timeStr = "조회 완료";
       if (data.realtimeArrivalList.length > 0) {
-        try {
-          const firstRecptnDt = data.realtimeArrivalList[0].recptnDt;
-          const recptnTime = parseKSTDate(firstRecptnDt);
-          timeStr = `${formatKSTTime(recptnTime)} 기준`;
-        } catch {
-          timeStr = `${formatKSTTime(new Date())} 기준`;
-        }
+        const arrivalList: RealtimeArrival[] = data.realtimeArrivalList;
+        const targetArrivals =
+          targetLine === "ALL"
+            ? arrivalList
+            : arrivalList.filter(
+                (item) => (SUBWAY_LINE_ID_MAP[item.subwayId] || item.subwayId) === targetLine
+              );
+        const recptnSource = targetArrivals.length > 0 ? targetArrivals : arrivalList;
+        const latestRecptnTime = getLatestReceptionDate(
+          recptnSource.map((item) => item.recptnDt)
+        );
+        timeStr = `${formatKSTTime(latestRecptnTime)} 기준`;
       }
 
       saveArrivalSnapshot({
@@ -293,6 +315,12 @@ export default function Home() {
       });
 
     } catch (err: unknown) {
+      if (
+        (err instanceof DOMException && err.name === "AbortError") ||
+        requestId !== searchRequestIdRef.current
+      ) {
+        return;
+      }
       console.error(err);
       const { code, technicalMessage } = extractClientErrorInfo(err, "SUBWAY_FETCH_FAILED");
       setStatus({
@@ -347,7 +375,7 @@ export default function Home() {
       const customEvent = e as CustomEvent<{ station: string }>;
       if (customEvent.detail?.station) {
         setInitialSearchValue(customEvent.detail.station);
-        handleSearch(customEvent.detail.station);
+        handleSearch(customEvent.detail.station, "ALL", { fresh: true });
       }
     };
 
@@ -355,6 +383,7 @@ export default function Home() {
     window.addEventListener("searchStation", handleStationSearch);
 
     return () => {
+      abortControllerRef.current?.abort();
       window.removeEventListener("pinnedStationsChanged", handlePinnedChange);
       window.removeEventListener("searchStation", handleStationSearch);
     };
@@ -408,7 +437,7 @@ export default function Home() {
       <main className="flex-1 overflow-y-auto mt-16 pb-20 lg:pb-0 lg:ml-72 bg-surface">
         <div className="max-w-container-max mx-auto w-full p-4 md:p-lg flex flex-col gap-md min-h-[calc(100vh-4rem)]">
           <SearchSection
-            onSearch={handleSearch}
+            onSearch={(station) => handleSearch(station, "ALL", { fresh: true })}
             onRefresh={() => {
               if (currentStation) {
                 handleSearch(currentStation, selectedLine, { fresh: true, preserveExisting: true });
@@ -419,7 +448,7 @@ export default function Home() {
             onPinToggle={handlePinToggle}
             onRecentClick={(station) => {
               setInitialSearchValue(station);
-              handleSearch(station);
+              handleSearch(station, "ALL", { fresh: true });
             }}
             initialValue={initialSearchValue}
             status={status}

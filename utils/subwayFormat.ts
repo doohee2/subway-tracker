@@ -48,15 +48,53 @@ export function extractCurrentStation(msg: string): string {
   return parts[0].replace(/역$/, "").replace(/\[|\]/g, "");
 }
 
-// KST 시간 문자열을 Date 객체로 변환 (타임존 보정 포함)
+// KST 시간 문자열을 유효한 Date 객체로 변환 (파싱 실패 시 null 반환)
+export function parseValidKSTDate(dateStr?: string): Date | null {
+  if (!dateStr) return null;
+
+  const trimmed = dateStr.trim();
+  if (!trimmed) return null;
+
+  // "2024-05-08 06:56:18.0" / "2024/05/08 06:56:18" -> ISO 8601 KST("2024-05-08T06:56:18+09:00")
+  const match = trimmed.match(
+    /^(\d{4})[-/](\d{2})[-/](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/
+  );
+  let parsed: Date;
+  if (match) {
+    const [, year, month, day, hour, minute, second] = match;
+    parsed = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}+09:00`);
+  } else {
+    const cleanStr = trimmed.split(".")[0].replace(/-/g, "/");
+    parsed = new Date(`${cleanStr} +0900`);
+  }
+
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+// KST 시간 문자열을 Date 객체로 변환 (타임존 보정 포함, 실패 시 현재 시각 폴백)
 export function parseKSTDate(dateStr: string): Date {
-  if (!dateStr) return new Date();
+  return parseValidKSTDate(dateStr) ?? new Date();
+}
 
-  // "2024-05-08 06:56:18.0" -> "2024/05/08 06:56:18"
-  const cleanStr = dateStr.split(".")[0].replace(/-/g, "/");
+// 여러 recptnDt 문자열 중 유효하면서 미래 이상치가 아닌 가장 최신 시각을 반환
+export function getLatestReceptionDate(
+  recptnDts: (string | undefined)[],
+  nowMs: number = Date.now()
+): Date {
+  const MAX_FUTURE_SKEW_MS = 60 * 1000;
+  let latestMs: number | null = null;
 
-  // 시스템 타임존에 관계없이 KST(+0900)로 파싱
-  return new Date(cleanStr + " +0900");
+  for (const dt of recptnDts) {
+    const parsed = parseValidKSTDate(dt);
+    if (!parsed) continue;
+    const ts = parsed.getTime();
+    if (ts > nowMs + MAX_FUTURE_SKEW_MS) continue;
+    if (latestMs === null || ts > latestMs) {
+      latestMs = ts;
+    }
+  }
+
+  return latestMs !== null ? new Date(latestMs) : new Date(nowMs);
 }
 
 // Date 객체를 HH:mm (KST 기준) 문자열로 변환
