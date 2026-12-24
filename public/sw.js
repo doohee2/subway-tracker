@@ -1,4 +1,4 @@
-const APP_SHELL_CACHE = "app-shell-v2";
+const APP_SHELL_CACHE = "app-shell-v3";
 const STATIC_CACHE = "internal-static-immutable-assets";
 const FONT_CACHE = "google-fonts-cache";
 const EXTERNAL_IMG_CACHE = "external-cross-origin-images";
