@@ -36,7 +36,7 @@ export default function SearchSection({
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && inputValue.trim()) {
       let searchQuery = inputValue.trim();
-      if (searchQuery.endsWith("역")) {
+      if (searchQuery.endsWith("역") && searchQuery !== "서울역") {
         searchQuery = searchQuery.slice(0, -1);
       }
       onSearch(searchQuery);

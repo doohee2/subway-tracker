@@ -9,7 +9,6 @@ import Navigation from "@/components/Navigation";
 const inter = Inter({ subsets: ["latin"] });
 
 const MATERIAL_SYMBOL_ICONS = [
-  "account_circle",
   "add_alert",
   "add_to_home_screen",
   "arrow_forward",

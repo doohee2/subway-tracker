@@ -20,9 +20,14 @@ export async function POST(request: Request) {
 
     try {
       await client.messages.cancel(messageId);
-    } catch (error: any) {
+    } catch (error: unknown) {
       // If the message is already delivered or deleted, QStash returns 404
-      if (error.status === 404) {
+      const status =
+        typeof error === "object" && error !== null
+          ? ((error as { status?: number; statusCode?: number }).status ??
+            (error as { status?: number; statusCode?: number }).statusCode)
+          : undefined;
+      if (status === 404) {
         return NextResponse.json(
           { ok: false, code: "ALARM_NOT_FOUND", error: "존재하지 않거나 이미 삭제된 알람입니다." },
           { status: 404 }

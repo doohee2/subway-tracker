@@ -19,27 +19,26 @@
 
 | 기능 분류 | 세부 기능 | 설명 |
 | :--- | :--- | :--- |
-| **실시간 도착 정보** | **역별 실시간 도착 조회** | 특정 지하철 역을 검색하여 상·하행(내선/외선) 방면별 실시간 도착 열차 목록과 잔여 시간/위치를 확인합니다. |
+| **실시간 도착 정보** | **역별 실시간 도착 조회** | 특정 지하철 역을 검색하여 상·하행(내선/외선) 방면별 실시간 도착 열차 목록과 잔여 시간/위치를 확인합니다. 연속 요청 시 경쟁 상태 방지(`AbortController`·요청 ID)와 호선별 최신 기준 시각(`recptnDt`) 산출을 지원합니다. |
 | | **역명 별칭(Alias) 자동 보정** | '서울역'을 제외한 '역' 접미사 자동 제거 및 사용자가 줄임말이나 혼동하기 쉬운 역명을 입력해도 정규 역명으로 자동 매핑합니다. |
-| | **호선별 필터 & 상·하행 정렬** | 조회 결과 내 호선별 아이콘 버튼('전체' 포함)을 통해 원하는 호선만 필터링하고, `swap_vert` 버튼으로 상행/하행 표시 순서를 원클릭 전환할 수 있습니다. |
+| | **호선별 필터, 상·하행 정렬 & 새로고침** | 조회 결과 내 호선별 아이콘 버튼('전체 조회' 포함)으로 원하는 호선만 필터링하고, `swap_vert` 버튼으로 상행/하행 표시 순서를 전환하며, 상태 배너 우측 기준 시각 버튼으로 원클릭 새로고침할 수 있습니다. |
 | | **아코디언 카드 뷰** | 여러 노선이 교차하는 환승역에서도 노선별 도착 정보를 아코디언 형태로 접고 펼치며 깔끔하게 탐색할 수 있습니다. |
-| | **최근 검색 기록** | 브라우저 로컬 스토리지를 활용하여 최근 검색한 역을 저장하고 원클릭으로 재조회합니다. |
+| | **최근 검색 기록 & 핀 고정** | 브라우저 로컬 스토리지를 활용하여 최근 검색한 역을 저장하고 원클릭으로 재조회하며, `push_pin` 버튼으로 자주 찾는 역을 상단에 고정할 수 있습니다. |
 | **환승 및 빠른 탑승** | **노선 타임라인 바텀시트** | 운행 노선 상세 타임라인에서 정차할 환승역 옆 `swap_horiz` 아이콘을 터치하여 현재 열차 방면 기준 목적 노선별 빠른 하차문(예: 🚪 7-1)을 슬라이드 카드로 즉시 확인합니다. |
 | | **실시간 도착 카드 일체형 환승 카드** | 실시간 도착 카드 헤더의 `swap_horiz` 아이콘 클릭 시 해당 역/노선/방면 기준 갈아탈 수 있는 모든 노선, 목적 방면 및 빠른 하차문 번호를 원클릭으로 한눈에 확인합니다. |
 | **실시간 경로 추적** | **열차 위치 기반 경로 추적** | 특정 열차를 선택하면 해당 열차의 실시간 운행 위치와 종착역까지의 모든 정차역 목록 및 예상 소요시간을 타임라인으로 시각화합니다. |
-| | **도착 예정 시간 자동 계산** | API 정보수신일시(`recptnDt`), 열차 진입/도착/출발 오프셋, 역간 보정 시간(`adj_hm`) 또는 기본 시간+정차 시간(30초)을 합산해 도착 시각을 계산합니다. |
-| | **복잡 노선 지능형 필터링** | 2호선 무한 순환 및 지선(성수/신정), 5호선 강동 분기(마천/하남검단산) 경로를 목적지에 맞춰 동적으로 잘라내어 올바른 경로만 렌더링합니다. |
+| | **도착 예정 시간 자동 계산** | API 정보수신일시(`recptnDt`), 열차 진입/도착/출발 오프셋, 그래프 간선(`edge.sec` / `express_sec`) 또는 역간 보정 시간(`adj_hm`)·기본 시간+정차 시간(30초)을 합산해 도착 시각을 계산합니다. |
+| | **복잡 노선 지능형 필터링** | 2호선 무한 순환 및 지선(성수/신정), 5호선 강동 분기(마천/하남검단산) 및 급행 정차/통과역 경로를 목적지에 맞춰 동적으로 필터링합니다. |
 | | **마지막 조회 경로 복원** | 최근 추적한 열차 경로를 로컬 스토리지(`lastRoute`)에 저장하여 내비게이션 '경로' 탭에서 즉시 재진입할 수 있으며, 30분 경과 시 자동 만료됩니다. |
 | **스마트 도착 알림** | **예상 도착 2분 전 알람** | 경로 추적 화면에서 내릴 역을 선택하면 도착 예정 시각 **2분 전**에 알림을 예약합니다 (잔여 시간 2분 이하 시 예약 제한 및 중복 방지). |
 | | **사용자 지정 시간 알람** | 실시간 정보가 없거나(`--:--`) 직접 타이머 형태로 맞추고 싶을 때 `+1, -1, +5, -5, +10, -10`분 단위로 원하는 시점에 알람을 맞춥니다. |
 | | **하이브리드 알림 발송** | 일반 브라우저 포그라운드에서는 로컬 Notification API를, PWA Standalone 모드나 백그라운드에서는 Upstash QStash + Web Push를 사용합니다. |
 | | **알람 생명주기 관리** | 알람 목록 조회, 단건/전체 삭제(ConfirmModal), 발송 1분 후 자동 청소 및 도착 10분 경과 시 강제 폴백 청소(Auto Cleanup)를 지원합니다. |
-| **즐겨찾기 관리** | **즐겨찾기 역 및 환승 통합 모달** | 헤더 우측 별(⭐) 아이콘을 통해 핀 등록된 지하철역 목록(드래그 앤 드롭 순서 조정, 즉시 조회, X 삭제)과 즐겨찾기 환승 정보(1줄 요약, 카드 즉시 팝업, X 삭제)를 통합 관리합니다. |
+| **즐겨찾기 관리** | **즐겨찾기 역 및 환승 통합 모달** | 헤더 우측 별(⭐) 아이콘을 통해 핀 등록된 지하철역 목록(데스크톱/모바일 터치 드래그 순서 조정, 즉시 조회, X 삭제)과 즐겨찾기 환승 정보(드래그 순서 조정, 1줄 요약, 카드 즉시 팝업, X 삭제)를 통합 관리합니다. |
 | | **환승 정보 카드 즐겨찾기 등록** | 환승 정보 카드 헤더 우측 별(⭐) 버튼으로 자주 이용하는 환승 경로를 원클릭 등록/해제합니다. |
 | **UI & UX** | **다크/라이트 테마 전환** | 사용자 선호에 따른 테마 전환과 브라우저 로컬 저장, Tailwind CSS v4 기반의 안정적인 테마 스타일을 제공합니다. |
 | | **앱 안내 모달 & 브랜딩** | 헤더 로고 클릭 시 상단 타이틀 바 형태의 안내 모달이 오픈되며, 개인정보처리방침 링크 및 버전 정보를 제공합니다. |
 | | **원클릭 앱 최신 캐시 업데이트** | 브라우저 캐시로 인해 구버전이 유지되는 문제를 방지하기 위해, 오프라인 캐시를 소각하고 서비스를 즉시 갱신하는 업데이트 버튼을 제공합니다. |
-| | **프로필 엑박(Broken Image) 방어** | 외부 유저 아바타 도달 실패 시 엑박 대신 시스템 기본 아이콘(`account_circle`)으로 즉각 전환(Fallback)합니다. |
 
 ---
 
@@ -68,7 +67,7 @@
 *   **백그라운드 스케줄링**: **@upstash/qstash 2.10.1** (서버리스 지연 푸시 예약 및 암호화 서명 검증)
 *   **웹 푸시**: **web-push 3.6.7** (RFC 8292 VAPID 표준 기반 Web Push 전송)
 *   **서비스 워커 및 PWA**: 순수 Cache API 기반 경량 서비스 워커 (`public/sw.js`, App Shell SWR, Navigation Preload, 정적 자산·폰트·외부 이미지 캐싱)
-*   **아이콘 및 폰트**: Google Fonts CDN (`Material Symbols Outlined` 33종 `icon_names` 서브셋 + `preconnect`), `next/font/google` (`Inter`)
+*   **아이콘 및 폰트**: Google Fonts CDN (`Material Symbols Outlined` 32종 `icon_names` 서브셋 + `preconnect`), `next/font/google` (`Inter`)
 *   **패키지 관리 및 린터**: npm, ESLint 9 (`eslint.config.mjs`)
 
 ---
@@ -76,13 +75,16 @@
 ## 4. 프로젝트 구조 및 파일 역할 (Project Structure)
 
 ```text
-/subway tracker/
+subway-tracker/
+├── .agents/
+│   └── environment.json              # Antigravity 클라우드 개발환경 초기화 설정 (npm ci)
 ├── app/                              # Next.js App Router (페이지 및 API 엔드포인트)
-│   ├── layout.tsx                    # 전역 레이아웃 (Inter/Material Symbols 서브셋 + preconnect, viewport.themeColor, Early Fetch, Header, Navigation, ThemeProvider, AlarmManager)
-│   ├── page.tsx                      # 메인 페이지 (역 검색, SWR 스냅샷 즉시 복원, 스켈레톤 UI, 실시간 도착 목록)
+│   ├── layout.tsx                    # 전역 레이아웃 (Server Component, Inter/Material Symbols 32종 서브셋 + preconnect, viewport.themeColor, Early Fetch, Header, Navigation, ThemeProvider, AlarmManager)
+│   ├── page.tsx                      # 메인 페이지 (Client Component, 역 검색, 요청 경쟁 상태 방지, SWR 스냅샷 즉시 복원, 스켈레톤 UI, 실시간 도착 목록)
 │   ├── globals.css                   # Tailwind v4 지시어 및 전역 다크모드 커스텀 변수
-│   ├── alarms/page.tsx               # 알림 목록 관리 페이지 (알람 추가, 단건/전체 삭제, PWA 설치 유도, 모달 동적 로딩)
-│   ├── route/[trainNo]/page.tsx      # 실시간 열차 경로 추적 페이지 (RouteTrackerClient 렌더링)
+│   ├── favicon.ico                   # Next.js App Router 파비콘 (/favicon.ico 서빙)
+│   ├── alarms/page.tsx               # 알림 목록 관리 페이지 (Client Component, 알람 추가, 단건/전체 삭제, PWA 설치 유도, 모달 동적 로딩)
+│   ├── route/[trainNo]/page.tsx      # 실시간 열차 경로 추적 페이지 (Server Component, 정적 노선 경로 산출 후 RouteTrackerClient 렌더링)
 │   └── api/                          # 서버리스 API 라우트
 │       ├── subway/route.ts           # 서울시 실시간 역 도착 정보 프록시 API (Zod 검증, 서버 측 역명/다음역/환승유무 보강, 5초 캐싱 및 ?fresh=1 지원, 에러 위생화)
 │       ├── subway/position/route.ts  # 서울시 실시간 열차 위치 프록시 API (Zod 검증, 5초 캐싱 및 ?fresh=1 지원, 에러 위생화)
@@ -91,55 +93,60 @@
 │       └── push/route.ts             # QStash 웹훅 수신 및 Web Push 실제 발송 API (서명 검증, Zod 검증)
 ├── components/                       # 재사용 가능한 React UI 컴포넌트
 │   ├── Header.tsx                    # 상단 헤더 (앱 로고 클릭 모달, 테마 토글, 즐겨찾기/환승 모달 및 데이터 동적 로딩)
-│   ├── FavoritesModal.tsx            # 즐겨찾기 관리 모달 (핀 역 드래그 정렬/조회/삭제, 환승 즐겨찾기 1줄 조회/삭제)
+│   ├── FavoritesModal.tsx            # 즐겨찾기 관리 모달 (핀 역·환승 즐겨찾기 데스크톱/모바일 터치 드래그 정렬, 조회/삭제, 자식 모달 ESC 방어)
 │   ├── Navigation.tsx                # 데스크톱 사이드바 & 모바일 하단 내비게이션 바 (next/link SPA 전환, lastRouteUpdated 이벤트 동기화)
 │   ├── Footer.tsx                    # 하단 카피라이트 및 버전 정보
-│   ├── SearchSection.tsx             # 역 검색창, 추천 검색어 드롭다운, 최근 검색어 태그
+│   ├── SearchSection.tsx             # 역 검색창, 최근 검색어·핀 토글 태그, 조회 상태 배너 및 기준 시각 원클릭 새로고침 버튼
 │   ├── ArrivalCard.tsx               # 도착 정보 카드 (노선별 배지, 열차 위치, 아코디언, 환승 모달/데이터 지연 로딩)
-│   ├── RouteTrackerClient.tsx        # 열차 경로 시각화 타임라인, 역간 소요시간 계산, 도착 알람 설정
+│   ├── TransferInfoSlideCard.tsx     # 빠른 환승 위치 안내 슬라이드 바텀시트 (createPortal z-[110], 환승 즐겨찾기 토글)
+│   ├── RouteTrackerClient.tsx        # 열차 경로 시각화 타임라인, 역간 소요시간 계산, 급행 통과/정차 및 환승·도착 알람 설정
 │   ├── AlarmButton.tsx               # 도착 2분 전 알람 / 사용자 지정 알람 모달(next/dynamic) 분기 호출 버튼
 │   ├── AlarmModal.tsx                # 실시간 도착 정보 연동 알람 설정 모달
 │   ├── CustomAlarmModal.tsx          # 사용자 직접 분(+X분) 지정 알람 설정 모달
 │   ├── ConfirmModal.tsx              # 범용 확인 모달 (알람 전체 삭제 등)
 │   ├── AlarmManager.tsx              # 전역 백그라운드 알람 감시자 (SW 등록 updateViaCache:none, 5초 주기 트리거, 만료 알람 자동 청소)
-│   ├── ThemeProvider.tsx             # 다크/라이트 모드 상태 관리 Context Provider
-│   └── UserAvatar.tsx                # 프로필 이미지 컴포넌트 (onError 감지 및 기본 아이콘 Fallback)
+│   └── ThemeProvider.tsx             # 다크/라이트 모드 상태 관리 Context Provider
 ├── utils/                            # 비즈니스 로직 및 유틸리티 모듈
 │   ├── apiValidation.ts              # Zod 기반 API 입력값 검증 스키마 모음
 │   ├── alarmActions.ts               # 알람 등록 공통 함수 (로컬 vs QStash 분기, 중복 검사, VAPID 구독)
 │   ├── alarmStorage.ts               # 로컬 스토리지 알람 데이터 CRUD 및 정규화
 │   ├── arrivalCache.ts               # 최근 조회 역 도착 스냅샷 5분 TTL SWR 로컬 캐시
-│   ├── cachePurging.ts               # PWA 오프라인 캐시 소각 및 로컬 데이터 완전 초기화
-│   ├── config.ts                     # 전역 설정값 (APP_CONFIG: 버전, 공지 메시지)
+│   ├── cachePurging.ts               # PWA 오프라인 캐시 소각 및 로컬 스토리지 전체 초기화
+│   ├── config.ts                     # 전역 설정값 (APP_CONFIG: 버전, 안내 메시지)
 │   ├── errorMessage.ts               # 에러 메시지 생성 및 포맷팅 유틸
-│   ├── favoriteStorage.ts            # 환승 즐겨찾기 로컬 스토리지 CRUD 및 동기화 이벤트
+│   ├── favoriteStorage.ts            # 환승 즐겨찾기 로컬 스토리지 CRUD·순서 변경 및 동기화 이벤트
 │   ├── push.ts                       # web-push 라이브러리 연동 및 VAPID 설정
 │   ├── qstash.ts                     # Upstash QStash 인스턴스 및 Receiver 팩토리
-│   ├── stationHistory.ts             # 최근 검색 역 로컬 스토리지 입출력
+│   ├── stationHistory.ts             # 최근 검색 역 및 핀 고정 역 로컬 스토리지 입출력·정렬
 │   ├── subwayColors.ts               # 노선별 고유 헥스코드 및 UI 색상 매핑
 │   ├── subwayData.ts                 # 정적 지하철 데이터 메모이제이션(cachedStations/cachedByLine), 별칭 변환, 2/5호선 분기 및 BFS 경로 탐색
-│   ├── subwayFormat.ts               # JSON 의존성 없는 순수 노선 ID 맵, KST 시각 파싱/포맷, 방향 라벨 유틸
-│   └── transferData.ts               # 정제 환승 데이터 인덱스 및 역/노선/방향별 조회 유틸 (클라이언트에서는 동적 import)
+│   ├── subwayFormat.ts               # JSON 의존성 없는 순수 노선 ID 맵, KST 시각 파싱(parseValidKSTDate/getLatestReceptionDate)/포맷, 방향 라벨 유틸
+│   └── transferData.ts               # 정제 환승 데이터 인덱스 및 역/노선/방향별 조회 유틸 (초기 진입 경로에서는 동적 import)
 ├── types/                            # TypeScript 타입 선언
 │   ├── alarm.ts                      # 알람, 웹푸시 구독, 페이로드, 에러코드 타입
-│   └── subway.ts                     # 서울시 공공데이터 API 응답 및 가공 지하철 데이터 타입
+│   ├── subway.ts                     # 서울시 공공데이터 API 응답 및 가공 지하철 데이터 타입
+│   └── transfer.ts                   # 정제 환승 레코드 및 노선/방향 선택 옵션 타입
 ├── json/                             # 지하철 정적 데이터셋
-│   ├── subway_data.json              # 통합 정적 데이터 (역 기본정보, 인접역 소요시간, 별칭 통합본)
-│   ├── subway_standard_timetables.json # 전처리된 역별·방향별 표준 열차 시간표 데이터 (columns & data 2차원 테이블 구조)
+│   ├── subway_data.json              # 통합 정적 데이터 (역 기본정보, 인접역 그래프 간선, 별칭 통합본 — 799개 역)
+│   ├── subway_standard_timetables.json # 전처리된 역별·방향별 표준 열차 시간표 데이터 (보류 기능용 사전 빌드 산출물)
 │   ├── subway_transfer_data.json     # 정제된 환승 및 빠른 탑승 위치 데이터 (494개 레코드)
 │   ├── subway_transfer_info_v4.json  # 최신 원본 환승 정보 데이터셋 v4 (버전 자동 감지)
 │   ├── stations.json                 # 원본 역 정보 데이터
 │   ├── distances.json                # 원본 역간 소요시간 데이터
 │   ├── stations_nm_alias.json        # 역명 별칭 데이터
-│   └── adjust.json                   # 노선별 누락 구간 시간 보정 파라미터
+│   └── adjust.json                   # 노선별·급행 구간 총 소요시간 보정 파라미터 (44개 구간)
 ├── public/                           # 정적 웹 자산
 │   ├── sw.js                         # 순수 Cache API 서비스 워커 (App Shell SWR, Navigation Preload, 정적 자산/폰트/외부 이미지 캐싱, Web Push 처리)
 │   ├── manifest.json                 # PWA 웹 매니페스트 (id/scope 명시, 다크 테마 스플래시 #020617 통일)
-│   ├── apple-icon.png                # iOS 홈 화면 바로가기 아이콘 (180×180 PNG 경량화, 23.8 KB)
-│   └── favicon.ico                   # 기본 파비콘
+│   ├── apple-icon.png                # iOS 홈 화면 바로가기 아이콘 (180×180 PNG 경량화, 23.82 KB)
+│   ├── icon-192x192.png              # PWA 매니페스트 표준 아이콘 (192×192)
+│   └── icon-512x512.png              # PWA 매니페스트 고해상도 아이콘 (512×512)
 ├── scripts/
 │   ├── generate_subway_data.js       # 정적 데이터 파일들을 통합 subway_data.json으로 빌드하는 스크립트
+│   ├── generate_transfer_data.js     # 최신 원본 환승 JSON(v*)을 정제해 subway_transfer_data.json으로 빌드하는 스크립트
 │   └── preprocess_subway.py          # 코레일 엑셀 및 서울교통공사 CSV 시간표 전처리 파이썬 스크립트
+├── docs/
+│   └── TIMETABLE_FEATURE_ON_HOLD.md  # 역별 시간표 조회 기능(Dexie.js) 개발 보류 현황 및 재개 조건 문서
 ├── timetable/                        # 시간표 원본 데이터셋 (코레일 다이어그램 엑셀, 서울교통공사 CSV)
 ├── next.config.ts                    # Next.js 전역 설정 (6대 HTTP 보안 헤더, CSP, /sw.js 전용 무캐시·CSP 헤더, 허용 개발 오리진)
 └── tsconfig.json                     # TypeScript 컴파일러 설정
@@ -201,14 +208,12 @@ Next.js App Router와 서버리스 함수 간의 경계를 보호하기 위한 �
     *   CSP(Content-Security-Policy — 외부 Workbox CDN 제거로 `https://storage.googleapis.com` 허용 제거, `worker-src 'self' blob:` 유지), HSTS, X-Frame-Options(`DENY`), X-Content-Type-Options(`nosniff`), Referrer-Policy, Permissions-Policy를 전역 라우트에 적용했습니다.
     *   `/sw.js` 경로에는 브라우저가 항상 최신 서비스 워커 스크립트를 확인하도록 `Cache-Control: no-cache, no-store, must-revalidate`와 `Content-Type: application/javascript; charset=utf-8` 및 SW 전용 CSP(`connect-src`에 Google Fonts 및 HTTPS 허용)를 별도 적용했습니다.
 
-### 5.6. PWA 다층 캐싱 전략 및 UI Fallback UX
+### 5.6. PWA 다층 캐싱 전략
 *   **순수 Cache API 기반 서비스 워커(`public/sw.js`) 캐싱 전략**:
     *   **App Shell HTML (`app-shell-v2`)**: `/`, `/alarms` 네비게이션은 `url.pathname`을 키로 `Stale-While-Revalidate` 처리하여 재실행 시 즉시 렌더링하고 백그라운드 갱신하며(Navigation Preload 활용), `/route/...` 등 동적 경로는 2초 타임아웃 `NetworkFirst` + 캐시 폴백을 적용합니다. `/api/*`와 `/sw.js`는 가로채지 않고 통과시킵니다.
     *   **내부(Self-Origin) 정적 자산 (`internal-static-immutable-assets`)**: `/_next/static/`, `/_next/image`, 로컬 CSS/Script/Font/Image/Manifest에 `CacheFirst` 정책을 적용해 오프라인 및 재방문 시 즉각 로딩합니다.
     *   **Google Fonts (`google-fonts-cache`)**: `fonts.googleapis.com` CSS는 `Stale-While-Revalidate`, `fonts.gstatic.com` 폰트 바이너리는 `CacheFirst`(Opaque 허용)로 캐싱합니다.
-    *   **외부(Cross-Origin) 이미지 (`external-cross-origin-images`)**: 구글 OAuth 아바타 등 외부 도메인 이미지(`url.origin !== self.location.origin`)는 `Stale-While-Revalidate` 전략(Opaque 상태 0 및 200 허용)을 적용합니다.
-*   **프로필 엑박(Broken Image) 방어벽 (`UserAvatar.tsx`)**:
-    *   외부 이미지 도달 실패 시 브라우저 기본 물음표(?) 엑박이 노출되지 않도록 `onError` 핸들러를 장착하고, 세련된 기본 아이콘(`account_circle`)으로 즉시 Fallback 렌더링하도록 개선했습니다.
+    *   **외부(Cross-Origin) 이미지 (`external-cross-origin-images`)**: 외부 도메인 이미지(`url.origin !== self.location.origin`)는 `Stale-While-Revalidate` 전략(Opaque 상태 0 및 200 허용)을 적용합니다.
 
 ### 5.7. UI/UX 현대화 (헤더 및 앱 안내 모달 개편)
 *   **헤더 안내 트리거 일원화**: 기존의 별도 'i' 안내 버튼을 제거하고, 상단 좌측의 지하철 앱 로고와 'Subway Tracker' 타이틀 영역 전체를 클릭 가능한 버튼으로 통합하여 안내 모달을 호출하도록 일원화했습니다.
@@ -226,6 +231,9 @@ Next.js App Router와 서버리스 함수 간의 경계를 보호하기 위한 �
 *   **호선별 필터 아이콘 버튼 & '전체 조회' (실시간 재조회 연동)**:
     *   역 검색 결과(`arrivalGroups`)에 포함된 고유 호선(`uniqueLines`)을 추출하여 각 호선의 고유 색상 및 호선 번호/기호가 적용된 원형 배지 버튼으로 렌더링했습니다.
     *   '전체 조회' 또는 각 호선 버튼을 클릭 시 해당 역의 최신 실시간 도착 정보를 API로부터 즉시 다시 조회(새로고침)하면서 선택한 호선 카드만 필터링하여 노출하도록 구현했습니다.
+*   **조회 상태 배너 원클릭 새로고침 및 요청 경쟁 상태(Race Condition) 방지**:
+    *   정상 조회 배너(`SearchSection.tsx`) 우측의 기준 시각(`HH:mm 기준`)을 클릭 가능한 새로고침 버튼(`refresh` 아이콘)으로 구성해 현재 역·선택 호선의 실시간 데이터를 즉시 갱신(`?fresh=1`)할 수 있습니다.
+    *   `app/page.tsx`에 `searchRequestIdRef`와 `AbortController`를 적용하여 빠른 연속 검색·호선 전환 시 이전 응답이 최신 결과를 덮어쓰지 않도록 방어하고, `utils/subwayFormat.ts`의 `parseValidKSTDate()`·`getLatestReceptionDate()`로 미래 60초 초과 이상치를 제외한 선택 호선 기준 최신 `recptnDt`를 기준 시각으로 표시합니다.
 *   **위아래 표시(`swap_vert`) 상·하행 간결 정렬 토글**:
     *   호선 버튼 우측에 `swap_vert` 아이콘과 함께 직관적인 `'상행'` ↔ `'하행'` 토글 버튼을 배치하여 상행/내선 우선(`up_first`)과 하행/외선 우선(`down_first`) 표시 순서를 즉시 전환할 수 있도록 구현했습니다.
 *   **최상단 카드 단독 자동 오픈 및 아코디언 안정화**:
@@ -233,9 +241,11 @@ Next.js App Router와 서버리스 함수 간의 경계를 보호하기 위한 �
     *   고유 그룹 키(`${group.lineName}_${group.updnLine}`) 기반의 `Set<string>`을 사용하여 정렬 및 필터링 시 아코디언 상태가 오작동하지 않도록 방어했습니다.
 
 ### 5.9. 지하철 시간표 원본 데이터 전처리 및 고속 표준화 파이프라인 (`scripts/preprocess_subway.py`)
-*   **개발 배경 및 로컬 DB(`Dexie.js`) 적재 최적화**:
+> ⏸️ **현재 상태 (ON HOLD)**: 전처리 스크립트(`scripts/preprocess_subway.py`)와 표준 JSON(`json/subway_standard_timetables.json`) 생성까지만 완료되었으며, 미지원 노선 커버리지 문제로 **Dexie.js 로컬 DB 적재 및 시간표 UI 연동은 현재 보류 중**입니다. 상세 현황 및 재개 조건은 `docs/TIMETABLE_FEATURE_ON_HOLD.md`를 참고하세요.
+
+*   **개발 배경 및 로컬 DB(`Dexie.js`) 적재 사전 최적화**:
     *   공공데이터포털 및 코레일에서 배포하는 시간표 파일은 서울교통공사 테이블형 CSV와 코레일 2차원 열차 다이어그램 엑셀(`.xlsx`) 등 기관별 규격이 상이하며 수십만 행에 걸쳐 동일한 역명, 호선, 요일, 방향 키가 반복됩니다.
-    *   클라이언트 IndexedDB(`Dexie.js`) 적재 속도와 네트워크 전송 효율을 극대화하기 위해, 이기종 원본을 단일 파이프라인으로 파싱하여 역/방향/요일 기준 1개 그룹 내 2차원 테이블 형태로 묶는 파이썬 전처리 엔진(`scripts/preprocess_subway.py`)을 구축했습니다.
+    *   향후 클라이언트 IndexedDB(`Dexie.js`) 적재 속도와 네트워크 전송 효율을 극대화하기 위해, 이기종 원본을 단일 파이프라인으로 파싱하여 역/방향/요일 기준 1개 그룹 내 2차원 테이블 형태로 묶는 파이썬 전처리 엔진(`scripts/preprocess_subway.py`)을 구축했습니다.
 *   **이기종 원본 데이터 호환 및 고속 파싱**:
     *   **서울교통공사 CSV**: `pandas.itertuples` 기반의 스트리밍 순회를 적용하여 42만 행 대용량 CSV를 2초대에 파싱하며, `cp949`/`utf-8` 인코딩 자동 감지 및 유연한 컬럼명 매핑(`호선`, `역사명`, `주중주말`, `방향`, `열차출발시간`, `열차도착시간`, `도착역`, `급행여부`, `열차코드`)을 지원합니다.
     *   **코레일 2차원 엑셀(`.xlsx`)**: 시발역, 종착역, 열차번호 행의 동적 인덱스를 자동 탐색하고, 역별 도착·출발 2행 구조를 순회하여 종착역 도착 시각 누락 없이 정확히 파싱합니다.
@@ -264,34 +274,34 @@ Next.js App Router와 서버리스 함수 간의 경계를 보호하기 위한 �
 ### 5.10. 수도권 전철 환승 정보 및 빠른 탑승 위치(출입문) 안내 기능
 *   **데이터 파이프라인 및 정규화 (`npm run generate:transfer` / `scripts/generate_transfer_data.js`)**:
     *   터미널에서 `npm run generate:transfer` (또는 `node scripts/generate_transfer_data.js`) 명령어를 실행하면 `json/subway_transfer_info_v*.json` 중 가장 높은 버전(v4 > v3 > v2 ...)을 자동으로 감지하여 유효성 검증 및 정제를 거쳐 `json/subway_transfer_data.json`으로 즉시 빌드합니다.
-    *   수도권 환승 구간 원본 데이터 중 탑승 위치 미제공(`"-"`) 3건을 제외하고, GTX-A 파싱 결함(하이픈 분리 오류)을 복원하였으며, 신규 추가된 수인분당선(상행: 청량리/왕십리, 하행: 수원/고색/인천)을 포함한 유효 레코드를 정제합니다.
+    *   수도권 환승 구간 원본 데이터 중 탑승 위치 미제공(`"-"`) 3건을 제외하고, GTX-A 파싱 결함(하이픈 분리 오류)을 복원하였으며, 신규 추가된 수인분당선(상행: 청량리/왕십리, 하행: 수원/고색/인천)을 포함한 유효 레코드 494건을 정제합니다.
     *   역명 끝의 `'역'` 접미사를 제거(`'서울역'` 예외 유지)하여 기존 `subway_data.json`의 799개 역명 및 별칭과 100% 일치시켰습니다.
     *   텍스트 방면(`current_direction`)을 실시간 API의 `updnLine`(`"0"`: 상행/외선, `"1"`: 하행/내선, `"ALL"`: 공통)과 성수·신정지선, 마천·하남검단산 분기, 급행 태그(`branch_hint`)로 정규화 매핑했습니다.
     *   복수 환승 노선(예: `"경의·중앙선, 경춘선, 수인·분당선"`)을 개별 배열(`target_lines`)로 분리하여 노선별 고유 컬러 배지와 약칭이 렌더링되도록 구현했습니다.
 *   **시나리오 1: 열차 노선 타임라인 빠른 환승 바텀시트 (`TransferInfoSlideCard.tsx`)**:
-    *   `RouteTrackerClient.tsx`의 운행 노선 타임라인에서 정차할 역(현재 역 포함, 급행 무정차 통과역 제외) 중 현재 열차의 노선·방향·종착역에 맞는 환승 데이터가 존재하는 역에 `[환승]` 칩 뱃지를 렌더링합니다.
+    *   `RouteTrackerClient.tsx`의 운행 노선 타임라인에서 정차할 역(현재 역 포함, 급행 무정차 통과역 제외) 중 현재 열차의 노선·방향·종착역에 맞는 환승 데이터가 존재하는 역에 원형 `swap_horiz` 아이콘 버튼을 렌더링합니다.
     *   클릭 시 하단 슬라이드업 바텀시트가 오픈되며, 갈아탈 노선 컬러 배지, 목적 방면, 빠른 하차문 번호(예: `🚪 7-1`, `🚪 모든 문`)를 0ms 즉시 조회할 수 있습니다.
 *   **시나리오 2: 실시간 도착 카드 일체형 환승 바텀시트 (`TransferInfoSlideCard.tsx`)**:
     *   `ArrivalCard.tsx` 헤더 영역에 환승 정보가 있는 역·노선일 때 `swap_horiz` 아이콘 버튼을 노출합니다.
     *   버튼 클릭 시 경로추적 페이지와 동일하게 하단 슬라이드업 바텀시트가 열리며, 추가적인 노선이나 방면 선택 단계 없이 해당 역과 방면에서 갈아탈 수 있는 **모든 환승 목적 노선, 목적 방면 및 빠른 하차문 번호(예: `🚪 7-1`, `🚪 모든 문`)**가 일체형 리스트로 즉시 노출됩니다.
 *   **디자인 시스템 및 PWA 0ms 오프라인 보장**:
-    *   `createPortal(..., document.body)`(`z-[100]`) 기반으로 구현되어 상위 요소의 CSS 제약을 받지 않으며, 라이트 모드와 다크 모드에 완벽하게 대응합니다.
-    *   환승 UI 및 `transferData.ts`는 환승 버튼 클릭 시 동적 `import()` 및 `next/dynamic`으로 지연 로드되며, 한 번 로드된 정적 청크는 `public/sw.js`의 `CacheFirst` 정책으로 오프라인에서도 즉시 동작합니다.
+    *   `createPortal(..., document.body)`(`z-[110]`, `FavoritesModal` 위 레이어 보장) 기반으로 구현되어 상위 요소의 CSS 제약을 받지 않으며, 라이트 모드와 다크 모드에 완벽하게 대응합니다.
+    *   초기 진입 경로(`Header.tsx`, `ArrivalCard.tsx`)에서는 `TransferInfoSlideCard`를 `next/dynamic(..., { ssr: false })`로 분리하고 `transferData.ts`를 환승 버튼 클릭 시 동적 `import()`로 지연 로드하여 초기 번들을 가볍게 유지하며, 경로 추적 화면(`RouteTrackerClient.tsx`)에서는 정차역별 환승 버튼 표시를 위해 `transferData.ts`를 직접 참조하고 `TransferInfoSlideCard`만 동적 로드합니다. 한 번 로드된 정적 청크는 `public/sw.js`의 `CacheFirst` 정책으로 오프라인에서도 즉시 동작합니다.
 
 ### 5.11. PWA 구동 속도 전면 최적화 (Startup Performance Optimization)
 PWA 콜드 스타트(홈 화면 실행 → 첫 화면 표시 → 실시간 도착 정보 표시)와 탭 전환 체감 속도를 높이기 위해 아래 6개 영역의 최적화를 일괄 적용했습니다.
 1.  **네이티브 서비스 워커 전환 및 App Shell 캐싱 (`public/sw.js`, `AlarmManager.tsx`)**:
     *   외부 Workbox CDN `importScripts`를 제거해 SW 콜드 부팅 및 외부 네트워크 의존성을 없애고, `/`, `/alarms` HTML App Shell `Stale-While-Revalidate` + Navigation Preload + `updateViaCache: "none"` 등록으로 재실행 시 첫 화면(FCP) 대기 시간을 제거했습니다.
-2.  **Material Symbols 33종 폰트 서브셋팅 & `preconnect` (`app/layout.tsx`)**:
-    *   수 MB 규모의 전체 가변 폰트 대신 실제 사용 중인 33개 아이콘만 알파벳 순으로 `icon_names=` 쿼리에 지정하고 `fonts.googleapis.com` / `fonts.gstatic.com` `preconnect` 및 SW 폰트 캐싱을 연결해 아이콘 폰트 전송량과 렌더 블로킹을 대폭 축소했습니다.
+2.  **Material Symbols 32종 폰트 서브셋팅 & `preconnect` (`app/layout.tsx`)**:
+    *   수 MB 규모의 전체 가변 폰트 대신 실제 사용 중인 32개 아이콘만 알파벳 순으로 `icon_names=` 쿼리에 지정하고 `fonts.googleapis.com` / `fonts.gstatic.com` `preconnect` 및 SW 폰트 캐싱을 연결해 아이콘 폰트 전송량과 렌더 블로킹을 대폭 축소했습니다.
 3.  **초기 JS 번들 경량화 & 서버 측 보강 (`subwayFormat.ts`, `app/api/subway/route.ts`, `next/dynamic`)**:
-    *   `utils/subwayData.ts`에서 JSON 의존성이 없는 순수 함수(`SUBWAY_LINE_ID_MAP`, `parseKSTDate`, `formatKSTTime`, `getDirectionLabel` 등)를 `utils/subwayFormat.ts`로 분리하고, `loadStationsData()`와 노선별 인덱스를 모듈 레벨에 메모이제이션했습니다.
-    *   역명 정규화(`resolvedStation`), 다음역(`nextStationName`), 환승 유무(`hasTransfer`) 계산을 `/api/subway` 서버 라우트로 이관해 `/` 초기 클라이언트 번들에서 `subway_data.json`(349 KB)과 `subway_transfer_data.json`(150 KB)을 완전히 제거했습니다.
-    *   `FavoritesModal`, `TransferInfoSlideCard`, `AlarmModal`, `CustomAlarmModal`, `ConfirmModal`을 `next/dynamic(..., { ssr: false })` + 조건부 마운트로 분리하고, `transferData.ts`는 사용자가 환승 버튼을 눌렀을 때만 동적 `import()`로 로드합니다.
+    *   `utils/subwayData.ts`에서 JSON 의존성이 없는 순수 함수(`SUBWAY_LINE_ID_MAP`, `parseValidKSTDate`, `parseKSTDate`, `getLatestReceptionDate`, `formatKSTTime`, `getDirectionLabel` 등)를 `utils/subwayFormat.ts`로 분리하고, `loadStationsData()`와 노선별 인덱스를 모듈 레벨에 메모이제이션했습니다.
+    *   역명 정규화(`resolvedStation`), 다음역(`nextStationName`), 환승 유무(`hasTransfer`) 계산을 `/api/subway` 서버 라우트로 이관해 `/` 초기 클라이언트 번들에서 `subway_data.json`(341.2 KB)과 `subway_transfer_data.json`(147.2 KB)을 완전히 제거했습니다.
+    *   `FavoritesModal`, `TransferInfoSlideCard`, `AlarmModal`, `CustomAlarmModal`, `ConfirmModal`을 `next/dynamic(..., { ssr: false })` + 조건부 마운트로 분리하고, `Header`/`ArrivalCard`에서는 `transferData.ts`를 사용자가 환승 항목을 클릭했을 때만 동적 `import()`로 로드합니다.
 4.  **첫 화면 데이터 워터폴 제거 — Early Fetch & 5분 SWR 캐시 & 단기 API 캐싱 (`arrivalCache.ts`, `app/page.tsx`, `app/layout.tsx`)**:
-    *   `app/layout.tsx` `<head>`의 경량 인라인 스크립트에서 JS 번들 다운로드와 병렬로 `window.__INITIAL_SUBWAY_FETCH__` 요청을 선실행하고, `app/page.tsx` 마운트 시 이를 즉시 소비합니다.
+    *   `app/layout.tsx` `<head>`의 경량 인라인 스크립트에서 JS 번들 다운로드와 병렬로 `window.__INITIAL_SUBWAY_FETCH__`(`startedAt` 타임스탬프 포함, 10초 TTL) 요청을 선실행하고, `app/page.tsx` 마운트 시 신선한 요청만 즉시 소비합니다.
     *   최근 5분 이내 도착 스냅샷(`lastArrivalSnapshot`)을 `localStorage`에 저장해 재실행 시 기존 도착 카드를 즉시(0ms) 먼저 렌더링한 뒤 백그라운드로 갱신하며, 캐시가 없을 때는 스켈레톤 UI를 표시합니다.
-    *   `/api/subway` 및 `/api/subway/position`은 기본 조회 시 5초 캐시(`next: { revalidate: 5 }`, `s-maxage=5, stale-while-revalidate=10`)를 활용하고, 사용자 명시적 새로고침(`?fresh=1`) 시에는 `no-store`로 우회합니다.
+    *   `/api/subway` 및 `/api/subway/position`은 기본 조회 시 5초 캐시(`next: { revalidate: 5 }`, `s-maxage=5, stale-while-revalidate=10`)를 활용하고, 사용자 명시적 검색·새로고침(`?fresh=1`) 시에는 `no-store`로 우회합니다.
 5.  **앱 내 SPA 전환 & 레이아웃 통합 (`Navigation.tsx`, `app/layout.tsx`, `app/route/[trainNo]/page.tsx`)**:
     *   `Navigation.tsx`의 내부 페이지 이동 링크(`/`, `/route/...`, `/alarms`)를 `next/link` `<Link>`로 교체하고, `<Header />`와 `<Navigation />`을 `app/layout.tsx`로 통합해 탭 전환 시 전체 리로드 및 중복 내비게이션 마크업(`app/route/[trainNo]/page.tsx` 하단 중복 `<nav>`)을 제거했습니다.
 6.  **PWA 스플래시 색상 통일 & 아이콘 경량화 (`manifest.json`, `apple-icon.png`)**:
@@ -306,12 +316,12 @@ PWA 콜드 스타트(홈 화면 실행 → 첫 화면 표시 → 실시간 도�
 ## 6. 구현의 기술적 특징 및 주의사항 (Developer Notes)
 
 ### 6.1. Next.js App Router 컴포넌트 경계 및 Hydration Mismatch 방어
-*   `page.tsx` 등 상위 페이지는 SEO 및 초기 렌더링 최적화를 위해 **Server Component**로 작동하며, 상호작용 및 상태 관리가 필요한 UI(`RouteTrackerClient`, 모달, 검색 바 등)는 `'use client'`를 선언하여 **Client Component**로 엄격히 분리했습니다.
-*   클라이언트와 서버 간의 시간 차이, `Math.random()`, 브라우저 로컬 스토리지 참조로 인한 **Hydration Mismatch 에러**를 방지하기 위해 `useEffect` 마운트 이후에 상태를 동기화하거나 KST(`UTC+9`) 고정 포맷터(`parseKSTDate`, `formatKSTTime`)를 사용하는 패턴을 준수해야 합니다.
+*   `app/layout.tsx`와 `app/route/[trainNo]/page.tsx`는 **Server Component**로 작동해 정적 노선 데이터 조회(`getStationsForLine`) 및 초기 HTML 셸 구성을 담당하며, 실시간 검색 상태·알람·모달·경로 타임라인 등 브라우저 상호작용이 필요한 `app/page.tsx`, `app/alarms/page.tsx`, `RouteTrackerClient` 및 UI 컴포넌트들은 `'use client'` **Client Component**로 분리했습니다.
+*   클라이언트와 서버 간의 시간 차이, `Math.random()`, 브라우저 로컬 스토리지 참조로 인한 **Hydration Mismatch 에러**를 방지하기 위해 `useEffect` 마운트 이후에 상태를 동기화하거나 KST(`UTC+9`) 고정 포맷터(`parseValidKSTDate`, `parseKSTDate`, `formatKSTTime`)를 사용하는 패턴을 준수해야 합니다.
 
 ### 6.2. 서울 공공데이터 지하철 API 및 역명 매핑 특이사항
 *   **역명 접미사 및 공식 별칭(Alias) 정규화**:
-    *   서울시 `realtimeStationArrival` API는 `'서울역'`을 제외하고 `'역'` 접미사가 붙어 있으면 조회가 실패하므로 `app/api/subway/route.ts`에서 역명 끝의 `'역'`을 자동으로 제거합니다.
+    *   서울시 `realtimeStationArrival` API는 `'서울역'`을 제외하고 `'역'` 접미사가 붙어 있으면 조회가 실패하므로 `SearchSection.tsx`와 `app/api/subway/route.ts` 모두 `'서울역'` 예외를 유지한 채 역명 끝의 `'역'`을 자동으로 제거합니다.
     *   또한 `'천호'`처럼 괄호 부역명이 포함된 역은 API 질의 시 `'천호(풍납토성)'`으로 조회해야 정확히 반환되는 경우가 있어, `getStationRealName()`을 통해 `station_alias[0]`의 공식 명칭으로 자동 치환하여 요청합니다.
 *   **CORS 및 키 노출 방어**: 외부 공공 API는 브라우저에서 직접 호출하지 않고 반드시 내부 API 라우트(`app/api/subway/*`)를 통하도록 프록시 처리하여 CORS 에러와 API Key 클라이언트 노출을 원천 방지합니다.
 
@@ -337,11 +347,11 @@ PWA 콜드 스타트(홈 화면 실행 → 첫 화면 표시 → 실시간 도�
     ```bash
     npx tsc --noEmit
     ```
-*   `any` 타입의 무분별한 사용을 지양하고, `types/subway.ts` 및 `types/alarm.ts`에 정의된 정규 인터페이스를 활용하여 타입 안정성을 유지합니다.
+*   `any` 타입의 무분별한 사용을 지양하고, `types/subway.ts`, `types/alarm.ts`, `types/transfer.ts`에 정의된 정규 인터페이스를 활용하여 타입 안정성을 유지합니다.
 
 ### 6.5. PWA 성능 유지 및 아이콘 서브셋 관리 주의사항
 *   **Material Symbols 아이콘 추가 규칙 (`app/layout.tsx`)**: Google Fonts CSS2 `icon_names=` 파라미터는 **엄격한 알파벳 오름차순**만 허용합니다. 새로운 Material Symbols 아이콘을 UI에 추가할 때는 반드시 `MATERIAL_SYMBOL_ICONS` 배열에 **알파벳 순서대로** 함께 등록해야 아이콘이 깨지지 않습니다.
-*   **초기 번들 JSON 유입 방지**: `app/page.tsx`, `components/Header.tsx`, `components/ArrivalCard.tsx` 등 초기 진입 경로의 Client Component에서 `utils/subwayData.ts`(349 KB JSON)나 `utils/transferData.ts`(150 KB JSON)를 정적 `import`하지 않도록 주의합니다. 순수 시간/방향 유틸은 `utils/subwayFormat.ts`를 사용하고, 정적 데이터 조회는 서버 라우트(`/api/subway`)나 클릭 시점의 동적 `import()`를 통해 처리합니다.
+*   **초기 번들 JSON 유입 방지**: `app/page.tsx`, `components/Header.tsx`, `components/ArrivalCard.tsx` 등 초기 진입 경로의 Client Component에서 `utils/subwayData.ts`(341.2 KB JSON)나 `utils/transferData.ts`(147.2 KB JSON)를 정적 `import`하지 않도록 주의합니다. 순수 시간/방향 유틸은 `utils/subwayFormat.ts`를 사용하고, 정적 데이터 조회는 서버 라우트(`/api/subway`)나 클릭 시점의 동적 `import()`를 통해 처리합니다.
 
 ---
 
@@ -353,13 +363,13 @@ PWA 콜드 스타트(홈 화면 실행 → 첫 화면 표시 → 실시간 도�
 *   `json/stations.json` (유지): 역 기본 정보 원본
 *   `json/distances.json` (유지): 서울교통공사(1~8호선) 역간 거리·소요시간 원본 (양방향 매칭 적용)
 *   `json/stations_nm_alias.json` (유지): 역명 별칭 원본
-*   `json/adjust.json` (**확장 - Step 1**): 전 노선 주요 구간별 총 소요시간(`tot_hm`) 정의 파일로 확장하여 코레일·민자·외곽 노선(`01호선`, `03호선`, `04호선`, `09호선`, `경의선`, `경춘선`, `공항철도`, `수인분당선`, `서해선` 등) 소요시간 보정
-*   `json/subway_data.json` (**스키마 확장 - Step 2**): 기존 필드 하위 호환 유지 + 각 역 노드에 인접 역 연결 그래프 간선 배열(`edges: [{ to: string, sec: number }]`) 추가
+*   `json/adjust.json` (**확장 - Step 1 & 3**): 전 노선 주요 구간(일반·급행 포함 총 44개 구간)별 총 소요시간(`tot_hm`) 정의 파일로 확장하여 코레일·민자·외곽 노선(`01호선`, `03호선`, `04호선`, `09호선`, `경의선`, `경춘선`, `공항철도`, `수인분당선`, `서해선` 등) 소요시간 보정
+*   `json/subway_data.json` (**스키마 확장 - Step 2**): 기존 필드 하위 호환 유지 + 각 역 노드에 인접 역 연결 그래프 간선 배열(`edges: [{ to: string, sec: number, express_sec?: number }]`) 추가
 
 ### 7.2. 단계별 실행 과제 및 진행 상태
 *   **[완료] Step 1 (소요시간 매칭 오류 수정 및 전 노선 누락 구간 보완)**:
     *   `scripts/generate_subway_data.js`에서 `distances.json` 매칭 시 정방향·역방향 모두 탐색하도록 수정 완료 (1호선 서울역~청량리 등 복구).
-    *   `json/adjust.json`에 25개 주요 노선·지선 구간별 표준 소요시간 추가 및 미정의 구간 기본 역간 소요시간(120초) Fallback 적용 완료.
+    *   `json/adjust.json`에 주요 노선·지선 구간별 표준 소요시간 추가(Step 3 급행 구간 포함 현재 총 44개 구간) 및 미정의 구간 기본 역간 소요시간(120초) Fallback 적용 완료.
 *   **[완료] Step 2 (인접 리스트 그래프 `edges` 전환 및 다중 분기 탐색 엔진 구축)**:
     *   `scripts/generate_subway_data.js`에서 노선별 분기·순환·특수 역코드 토폴로지(1호선 연천/구로/금천구청/병점 분기, 2호선 본선 순환 및 성수/신정 분기, 5호선 강동 분기, 6호선 응암 단선 루프, 경의중앙선 효창공원앞 및 서울역/용산 분기, 경춘선 광운대/상봉 분기, 공항철도 마곡나루/청라국제도시/영종 번호 보정)를 반영하여 총 799개 역의 양방향/단방향 그래프 간선(`edges`) 생성 완료.
     *   `utils/subwayData.ts`의 `normalizeLineName`(경의중앙선↔경의선, 우이신설선↔우이신설경전철 매핑) 및 `getStationsForLine`을 그래프 BFS 최단 경로 탐색 기반으로 리팩토링하고, `components/RouteTrackerClient.tsx`에서 그래프 간선 소요시간(`edge.sec`)을 1순위로 참조하도록 개선 완료.
