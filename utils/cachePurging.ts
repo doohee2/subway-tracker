@@ -35,8 +35,12 @@ export async function wipeAllSensitiveAppData(): Promise<void> {
   if (typeof window !== "undefined" && window.localStorage) {
     try {
       localStorage.removeItem("subway_alarms");
-      localStorage.removeItem("recent_stations");
+      localStorage.removeItem("recentStations");
+      localStorage.removeItem("pinnedStations");
+      localStorage.removeItem("favoriteTransfers");
+      localStorage.removeItem("lastRoute");
       localStorage.removeItem("lastArrivalSnapshot");
+      localStorage.removeItem("recent_stations");
       console.log("[PWA Security] Local storage sensitive data purged.");
     } catch (error) {
       console.error("[PWA Security] Failed to wipe local storage data:", error);
