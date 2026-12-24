@@ -13,7 +13,6 @@ interface GroupMetaEntry {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const rawStation = searchParams.get("station") ?? "";
-  const fresh = searchParams.get("fresh") === "1";
 
   // 1. 엄격한 입력 유효성 검사 (Zod 도입)
   const validation = SubwayQuerySchema.safeParse({ station: rawStation });
@@ -40,19 +39,14 @@ export async function GET(request: Request) {
     );
   }
 
-  const cacheControl = fresh
-    ? "no-store"
-    : "public, s-maxage=5, stale-while-revalidate=10";
+  const cacheControl = "no-store";
 
   try {
     const url = `http://swopenapi.seoul.go.kr/api/subway/${API_KEY}/json/realtimeStationArrival/0/20/${encodeURIComponent(
       apiStation
     )}`;
 
-    const response = await fetch(
-      url,
-      fresh ? { cache: "no-store" } : { next: { revalidate: 5 } }
-    );
+    const response = await fetch(url, { cache: "no-store" });
     const data: Partial<SubwayAPIResponse> = await response.json();
 
     // 2. 에러 메시지 위생화 (Error Sanitization) - 외부 raw details 및 스택 트레이스 비노출

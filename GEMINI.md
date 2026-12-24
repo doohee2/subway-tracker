@@ -86,8 +86,8 @@ subway-tracker/
 │   ├── alarms/page.tsx               # 알림 목록 관리 페이지 (Client Component, 알람 추가, 단건/전체 삭제, PWA 설치 유도, 모달 동적 로딩)
 │   ├── route/[trainNo]/page.tsx      # 실시간 열차 경로 추적 페이지 (Server Component, 정적 노선 경로 산출 후 RouteTrackerClient 렌더링)
 │   └── api/                          # 서버리스 API 라우트
-│       ├── subway/route.ts           # 서울시 실시간 역 도착 정보 프록시 API (Zod 검증, 서버 측 역명/다음역/환승유무 보강, 5초 캐싱 및 ?fresh=1 지원, 에러 위생화)
-│       ├── subway/position/route.ts  # 서울시 실시간 열차 위치 프록시 API (Zod 검증, 5초 캐싱 및 ?fresh=1 지원, 에러 위생화)
+│       ├── subway/route.ts           # 서울시 실시간 역 도착 정보 프록시 API (Zod 검증, 서버 측 역명/다음역/환승유무 보강, no-store 실시간 조회, 에러 위생화)
+│       ├── subway/position/route.ts  # 서울시 실시간 열차 위치 프록시 API (Zod 검증, no-store 실시간 조회, 에러 위생화)
 │       ├── alarm/reserve/route.ts    # QStash 지연 발송 예약 API (Zod 검증, QStash 클라이언트 연동)
 │       ├── alarm/cancel/route.ts     # QStash 예약 취소 API (404 예외 처리, 로컬 동기화)
 │       └── push/route.ts             # QStash 웹훅 수신 및 Web Push 실제 발송 API (서명 검증, Zod 검증)
@@ -210,7 +210,7 @@ Next.js App Router와 서버리스 함수 간의 경계를 보호하기 위한 �
 
 ### 5.6. PWA 다층 캐싱 전략
 *   **순수 Cache API 기반 서비스 워커(`public/sw.js`) 캐싱 전략**:
-    *   **App Shell HTML (`app-shell-v2`)**: `/`, `/alarms` 네비게이션은 `url.pathname`을 키로 `Stale-While-Revalidate` 처리하여 재실행 시 즉시 렌더링하고 백그라운드 갱신하며(Navigation Preload 활용), `/route/...` 등 동적 경로는 2초 타임아웃 `NetworkFirst` + 캐시 폴백을 적용합니다. `/api/*`와 `/sw.js`는 가로채지 않고 통과시킵니다.
+    *   **App Shell HTML (`app-shell-v3`)**: `/`, `/alarms` 네비게이션은 `url.pathname`을 키로 `Stale-While-Revalidate` 처리하여 재실행 시 즉시 렌더링하고 백그라운드 갱신하며(Navigation Preload 활용), `/route/...` 등 동적 경로는 2초 타임아웃 `NetworkFirst` + 캐시 폴백을 적용합니다. `/api/*`와 `/sw.js`는 가로채지 않고 통과시킵니다.
     *   **내부(Self-Origin) 정적 자산 (`internal-static-immutable-assets`)**: `/_next/static/`, `/_next/image`, 로컬 CSS/Script/Font/Image/Manifest에 `CacheFirst` 정책을 적용해 오프라인 및 재방문 시 즉각 로딩합니다.
     *   **Google Fonts (`google-fonts-cache`)**: `fonts.googleapis.com` CSS는 `Stale-While-Revalidate`, `fonts.gstatic.com` 폰트 바이너리는 `CacheFirst`(Opaque 허용)로 캐싱합니다.
     *   **외부(Cross-Origin) 이미지 (`external-cross-origin-images`)**: 외부 도메인 이미지(`url.origin !== self.location.origin`)는 `Stale-While-Revalidate` 전략(Opaque 상태 0 및 200 허용)을 적용합니다.
@@ -232,7 +232,7 @@ Next.js App Router와 서버리스 함수 간의 경계를 보호하기 위한 �
     *   역 검색 결과(`arrivalGroups`)에 포함된 고유 호선(`uniqueLines`)을 추출하여 각 호선의 고유 색상 및 호선 번호/기호가 적용된 원형 배지 버튼으로 렌더링했습니다.
     *   '전체 조회' 또는 각 호선 버튼을 클릭 시 해당 역의 최신 실시간 도착 정보를 API로부터 즉시 다시 조회(새로고침)하면서 선택한 호선 카드만 필터링하여 노출하도록 구현했습니다.
 *   **조회 상태 배너 원클릭 새로고침 및 요청 경쟁 상태(Race Condition) 방지**:
-    *   정상 조회 배너(`SearchSection.tsx`) 우측의 기준 시각(`HH:mm 기준`)을 클릭 가능한 새로고침 버튼(`refresh` 아이콘)으로 구성해 현재 역·선택 호선의 실시간 데이터를 즉시 갱신(`?fresh=1`)할 수 있습니다.
+    *   정상 조회 배너(`SearchSection.tsx`) 우측의 기준 시각(`HH:mm 기준`)을 클릭 가능한 새로고침 버튼(`refresh` 아이콘)으로 구성해 현재 역·선택 호선의 실시간 데이터를 즉시 갱신(`no-store`)할 수 있습니다.
     *   `app/page.tsx`에 `searchRequestIdRef`와 `AbortController`를 적용하여 빠른 연속 검색·호선 전환 시 이전 응답이 최신 결과를 덮어쓰지 않도록 방어하고, `utils/subwayFormat.ts`의 `parseValidKSTDate()`·`getLatestReceptionDate()`로 미래 60초 초과 이상치를 제외한 선택 호선 기준 최신 `recptnDt`를 기준 시각으로 표시합니다.
 *   **위아래 표시(`swap_vert`) 상·하행 간결 정렬 토글**:
     *   호선 버튼 우측에 `swap_vert` 아이콘과 함께 직관적인 `'상행'` ↔ `'하행'` 토글 버튼을 배치하여 상행/내선 우선(`up_first`)과 하행/외선 우선(`down_first`) 표시 순서를 즉시 전환할 수 있도록 구현했습니다.
@@ -298,10 +298,10 @@ PWA 콜드 스타트(홈 화면 실행 → 첫 화면 표시 → 실시간 도�
     *   `utils/subwayData.ts`에서 JSON 의존성이 없는 순수 함수(`SUBWAY_LINE_ID_MAP`, `parseValidKSTDate`, `parseKSTDate`, `getLatestReceptionDate`, `formatKSTTime`, `getDirectionLabel` 등)를 `utils/subwayFormat.ts`로 분리하고, `loadStationsData()`와 노선별 인덱스를 모듈 레벨에 메모이제이션했습니다.
     *   역명 정규화(`resolvedStation`), 다음역(`nextStationName`), 환승 유무(`hasTransfer`) 계산을 `/api/subway` 서버 라우트로 이관해 `/` 초기 클라이언트 번들에서 `subway_data.json`(341.2 KB)과 `subway_transfer_data.json`(147.2 KB)을 완전히 제거했습니다.
     *   `FavoritesModal`, `TransferInfoSlideCard`, `AlarmModal`, `CustomAlarmModal`, `ConfirmModal`을 `next/dynamic(..., { ssr: false })` + 조건부 마운트로 분리하고, `Header`/`ArrivalCard`에서는 `transferData.ts`를 사용자가 환승 항목을 클릭했을 때만 동적 `import()`로 로드합니다.
-4.  **첫 화면 데이터 워터폴 제거 — Early Fetch & 5분 SWR 캐시 & 단기 API 캐싱 (`arrivalCache.ts`, `app/page.tsx`, `app/layout.tsx`)**:
-    *   `app/layout.tsx` `<head>`의 경량 인라인 스크립트에서 JS 번들 다운로드와 병렬로 `window.__INITIAL_SUBWAY_FETCH__`(`startedAt` 타임스탬프 포함, 10초 TTL) 요청을 선실행하고, `app/page.tsx` 마운트 시 신선한 요청만 즉시 소비합니다.
+4.  **첫 화면 데이터 워터폴 제거 — Early Fetch & 5분 SWR 캐시 & 실시간 API 무캐시(`no-store`) (`arrivalCache.ts`, `app/page.tsx`, `app/layout.tsx`)**:
+    *   `app/layout.tsx` `<head>`의 경량 인라인 스크립트에서 JS 번들 다운로드와 병렬로 `window.__INITIAL_SUBWAY_FETCH__`(`startedAt` 타임스탬프 포함, 10초 TTL, `{ cache: "no-store" }`) 요청을 선실행하고, `app/page.tsx` 마운트 시 신선한 요청만 즉시 소비합니다.
     *   최근 5분 이내 도착 스냅샷(`lastArrivalSnapshot`)을 `localStorage`에 저장해 재실행 시 기존 도착 카드를 즉시(0ms) 먼저 렌더링한 뒤 백그라운드로 갱신하며, 캐시가 없을 때는 스켈레톤 UI를 표시합니다.
-    *   `/api/subway` 및 `/api/subway/position`은 기본 조회 시 5초 캐시(`next: { revalidate: 5 }`, `s-maxage=5, stale-while-revalidate=10`)를 활용하고, 사용자 명시적 검색·새로고침(`?fresh=1`) 시에는 `no-store`로 우회합니다.
+    *   `/api/subway` 및 `/api/subway/position`은 Next.js Data Cache SWR로 인해 최초 실행 시 과거 시점의 Stale 응답이 내려오는 문제를 방지하기 위해 모든 요청에 `{ cache: "no-store" }` 및 `Cache-Control: no-store`를 적용합니다.
 5.  **앱 내 SPA 전환 & 레이아웃 통합 (`Navigation.tsx`, `app/layout.tsx`, `app/route/[trainNo]/page.tsx`)**:
     *   `Navigation.tsx`의 내부 페이지 이동 링크(`/`, `/route/...`, `/alarms`)를 `next/link` `<Link>`로 교체하고, `<Header />`와 `<Navigation />`을 `app/layout.tsx`로 통합해 탭 전환 시 전체 리로드 및 중복 내비게이션 마크업(`app/route/[trainNo]/page.tsx` 하단 중복 `<nav>`)을 제거했습니다.
 6.  **PWA 스플래시 색상 통일 & 아이콘 경량화 (`manifest.json`, `apple-icon.png`)**:

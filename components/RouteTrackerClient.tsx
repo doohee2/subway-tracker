@@ -98,11 +98,12 @@ export default function RouteTrackerClient({
     });
   };
 
-  const handleRefresh = async (isManual: boolean = false) => {
+  const handleRefresh = async () => {
     setIsLoading(true);
     try {
-      const freshQuery = isManual ? "&fresh=1" : "";
-      const res = await fetch(`/api/subway/position?lineName=${encodeURIComponent(lineName)}${freshQuery}`);
+      const res = await fetch(`/api/subway/position?lineName=${encodeURIComponent(lineName)}`, {
+        cache: "no-store",
+      });
       const data = await res.json();
       if (!res.ok) {
         throw createClientError(data.code ?? "SUBWAY_POSITION_FETCH_FAILED", data.error ?? "Failed to fetch");
@@ -163,7 +164,7 @@ export default function RouteTrackerClient({
     localStorage.setItem("lastRoute", JSON.stringify(lastRoute));
     window.dispatchEvent(new Event("lastRouteUpdated"));
 
-    handleRefresh(false);
+    handleRefresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -254,7 +255,7 @@ export default function RouteTrackerClient({
             </div>
             <div className="flex flex-col items-center md:items-end gap-1.5 mt-4 md:mt-0">
               <button
-                onClick={() => handleRefresh(true)}
+                onClick={() => handleRefresh()}
                 disabled={isLoading}
                 className={`bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl shadow-lg transition-all active:scale-95 flex items-center gap-2 w-full md:w-auto justify-center ${isLoading ? 'opacity-50 cursor-not-allowed' : ''}`}
               >

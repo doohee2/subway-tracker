@@ -158,8 +158,8 @@ export default function Home() {
       if (!isFresh && initialFetch && isInitialFetchFresh && initialFetch.station === trimmedStation) {
         resPromise = initialFetch.promise;
       } else {
-        const freshQuery = isFresh ? "&fresh=1" : "";
-        resPromise = fetch(`/api/subway?station=${encodeURIComponent(trimmedStation)}${freshQuery}`, {
+        resPromise = fetch(`/api/subway?station=${encodeURIComponent(trimmedStation)}`, {
+          cache: "no-store",
           signal: controller.signal,
         });
       }

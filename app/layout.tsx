@@ -126,7 +126,7 @@ export default function RootLayout({
                     window.__INITIAL_SUBWAY_FETCH__ = {
                       station: target,
                       startedAt: Date.now(),
-                      promise: fetch('/api/subway?station=' + encodeURIComponent(target))
+                      promise: fetch('/api/subway?station=' + encodeURIComponent(target), { cache: 'no-store' })
                     };
                   }
                 } catch (e) {}
