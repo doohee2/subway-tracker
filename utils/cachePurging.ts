@@ -38,6 +38,7 @@ export async function wipeAllSensitiveAppData(): Promise<void> {
       localStorage.removeItem("recentStations");
       localStorage.removeItem("pinnedStations");
       localStorage.removeItem("favoriteTransfers");
+      localStorage.removeItem("openFavoritesOnStart");
       localStorage.removeItem("lastRoute");
       localStorage.removeItem("lastArrivalSnapshot");
       localStorage.removeItem("recent_stations");
