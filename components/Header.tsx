@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { useRouter, usePathname } from "next/navigation";
 import { useTheme } from "./ThemeProvider";
 import { APP_CONFIG } from "@/utils/config";
 import { purgeSensitiveOfflineCaches } from "@/utils/cachePurging";
+import { loadOpenFavoritesOnStart } from "@/utils/favoriteStorage";
 import { NormalizedTransferRecord } from "@/types/transfer";
 
 const FavoritesModal = dynamic(() => import("./FavoritesModal"), { ssr: false });
@@ -22,6 +23,19 @@ export default function Header() {
   const [showInfo, setShowInfo] = useState(false);
   const [showFavorites, setShowFavorites] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.location.pathname !== "/") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("station")) return;
+    if (!loadOpenFavoritesOnStart()) return;
+
+    const frameId = window.requestAnimationFrame(() => {
+      setShowFavorites(true);
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, []);
 
   const [activeTransferModal, setActiveTransferModal] = useState<{
     isOpen: boolean;
