@@ -525,7 +525,7 @@ export default function FavoritesModal({
         </div>
 
         {/* 하단 앱 시작 설정 */}
-        <div className="mt-2 pt-2 border-t dark:border-slate-800 border-slate-200 shrink-0 flex items-center justify-center">
+        <div className="mt-2 pt-2 border-t dark:border-slate-800 border-slate-200 shrink-0 flex items-center justify-end">
           <label className="inline-flex items-center gap-2 py-1 px-2 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
             <input
               type="checkbox"

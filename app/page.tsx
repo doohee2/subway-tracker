@@ -435,7 +435,7 @@ export default function Home() {
 
   return (
       <main className="flex-1 overflow-y-auto mt-16 pb-20 lg:pb-0 lg:ml-72 bg-surface">
-        <div className="max-w-container-max mx-auto w-full p-4 md:p-lg flex flex-col gap-md min-h-[calc(100vh-4rem)]">
+        <div className="max-w-container-max mx-auto w-full p-4 md:p-lg flex flex-col gap-sm min-h-[calc(100vh-4rem)]">
           <SearchSection
             onSearch={(station) => handleSearch(station, "ALL", { fresh: true })}
             onRefresh={() => {
@@ -455,7 +455,7 @@ export default function Home() {
           />
 
           {status.type === "loading" && arrivalGroups.length === 0 && (
-            <section className="flex flex-col gap-md mt-6" aria-label="도착 정보 로딩 중">
+            <section className="flex flex-col gap-md" aria-label="도착 정보 로딩 중">
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-md items-start">
                 {[0, 1, 2].map((idx) => (
                   <div
@@ -483,7 +483,7 @@ export default function Home() {
           )}
 
           {arrivalGroups.length > 0 && (
-            <section className="flex flex-col gap-md mt-6">
+            <section className="flex flex-col gap-md">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 {/* 호선별 필터 및 전체 조회 버튼 그룹 */}
                 <div className="flex items-center gap-1.5 flex-wrap">
