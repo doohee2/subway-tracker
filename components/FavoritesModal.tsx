@@ -524,29 +524,21 @@ export default function FavoritesModal({
           </div>
         </div>
 
-        {/* 하단 닫기 버튼 및 앱 시작 설정 */}
-        <div className="mt-2 pt-2 border-t dark:border-slate-800 border-slate-200 shrink-0 space-y-2">
-          <button
-            onClick={onClose}
-            className="w-full py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm font-semibold transition-colors cursor-pointer"
-          >
-            닫기
-          </button>
-          <div className="flex items-center justify-center">
-            <label className="inline-flex items-center gap-2 py-1 px-2 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={openOnStart}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setOpenOnStart(checked);
-                  saveOpenFavoritesOnStart(checked);
-                }}
-                className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 accent-indigo-600 dark:accent-indigo-400 cursor-pointer"
-              />
-              <span>앱 시작 시 즐겨찾기부터</span>
-            </label>
-          </div>
+        {/* 하단 앱 시작 설정 */}
+        <div className="mt-2 pt-2 border-t dark:border-slate-800 border-slate-200 shrink-0 flex items-center justify-center">
+          <label className="inline-flex items-center gap-2 py-1 px-2 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={openOnStart}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setOpenOnStart(checked);
+                saveOpenFavoritesOnStart(checked);
+              }}
+              className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 accent-indigo-600 dark:accent-indigo-400 cursor-pointer"
+            />
+            <span>앱 시작 시 즐겨찾기부터</span>
+          </label>
         </div>
       </div>
     </div>,
