@@ -70,7 +70,7 @@ export default function SearchSection({
                   onClick={() => onPinToggle(station)}
                   className={`flex items-center justify-center rounded-full transition-all cursor-pointer border ${
                     isPinned
-                      ? "bg-primary/20 text-primary border-primary/30"
+                      ? "bg-amber-100 text-amber-600 border-amber-400 hover:bg-amber-200/80 dark:bg-amber-500/25 dark:text-amber-300 dark:border-amber-400/60 dark:hover:bg-amber-500/35 shadow-xs"
                       : "bg-surface-container/50 text-on-surface-variant/40 hover:bg-surface-container hover:text-on-surface-variant/70 border-transparent"
                   }`}
                   style={{

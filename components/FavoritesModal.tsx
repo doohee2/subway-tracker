@@ -318,15 +318,20 @@ export default function FavoritesModal({
       >
         {/* 헤더 */}
         <div className="flex items-center justify-between pb-2 border-b dark:border-slate-800 border-slate-200 shrink-0">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <span
-              className="material-symbols-outlined text-amber-500 text-[22px]"
+              className="material-symbols-outlined text-amber-500 text-[24px] sm:text-[28px] drop-shadow-sm"
               style={{ fontVariationSettings: "'FILL' 1" }}
             >
               star
             </span>
-            <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-              즐겨찾기 관리
+            <h3 className="flex items-center" aria-label="Subway Tracker">
+              <svg viewBox="0 0 360 60" className="h-[22px] sm:h-[26px] w-auto drop-shadow-sm" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <text x="0" y="45" fontWeight="900" fontSize="42" letterSpacing="-0.04em" className="fill-indigo-600 dark:fill-indigo-400 transition-colors duration-300">Subway</text>
+                <circle cx="178" cy="32" r="6" className="fill-indigo-600 dark:fill-indigo-400 transition-colors duration-300" />
+                <path d="M184 32 L200 32" stroke="currentColor" strokeWidth="4" className="stroke-indigo-600 dark:stroke-indigo-400 transition-colors duration-300" strokeDasharray="4 4" />
+                <text x="206" y="45" fontWeight="700" fontSize="42" letterSpacing="-0.02em" className="fill-slate-800 dark:fill-white transition-colors duration-300">Tracker</text>
+              </svg>
             </h3>
           </div>
           <button
@@ -340,17 +345,17 @@ export default function FavoritesModal({
 
         {/* 본문 스크롤 영역 */}
         <div ref={scrollContainerRef} className="mt-2.5 overflow-y-auto space-y-3.5 pr-1 flex-1 min-h-0">
-          {/* 섹션 1: 즐겨찾기 지하철역 */}
+          {/* 섹션 1: 지하철 도착 정보 즐겨찾기 */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                 <span
-                  className="material-symbols-outlined text-primary text-[17px]"
+                  className="material-symbols-outlined text-amber-500 dark:text-amber-400 text-[17px]"
                   style={{ fontVariationSettings: "'FILL' 1" }}
                 >
                   push_pin
                 </span>
-                즐겨찾기 지하철역
+                지하철 도착 정보 즐겨찾기
                 <span className="text-xs px-2 py-0.2 rounded-full font-bold bg-primary/10 text-primary">
                   {pinnedList.length}
                 </span>
@@ -428,14 +433,14 @@ export default function FavoritesModal({
             )}
           </div>
 
-          {/* 섹션 2: 즐겨찾기 환승 정보 */}
+          {/* 섹션 2: 환승 정보 즐겨찾기 */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                 <span className="material-symbols-outlined text-amber-500 text-[17px]">
                   swap_horiz
                 </span>
-                즐겨찾기 환승 정보
+                환승 정보 즐겨찾기
                 <span className="text-xs px-2 py-0.2 rounded-full font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400">
                   {transferList.length}
                 </span>
