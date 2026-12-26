@@ -5,6 +5,9 @@ import { getNextStation, getStationRealName } from "@/utils/subwayData";
 import { hasTransferForLineDirection } from "@/utils/transferData";
 import { SUBWAY_LINE_ID_MAP, isUpboundDirection } from "@/utils/subwayFormat";
 
+// 현재 미지원 노선 코드 (1032: GTX-A)
+const UNSUPPORTED_SUBWAY_IDS = new Set(["1032"]);
+
 interface GroupMetaEntry {
   nextStationName: string;
   hasTransfer: boolean;
@@ -24,11 +27,10 @@ export async function GET(request: Request) {
   }
 
   const resolvedStation = getStationRealName(validation.data.station);
-  let apiStation = resolvedStation;
-  // 역명에서 '역'으로 끝나는 경우 제거 (API 특성상 '역'을 빼야 검색이 잘 됨. 단, 서울역 예외 유지)
-  if (apiStation.endsWith("역") && apiStation !== "서울역") {
-    apiStation = apiStation.slice(0, -1);
-  }
+  // 서울 공공데이터 API는 '서울역' 대신 '서울'로 질의해야 일반 노선(1·4·경의중앙·공항철도)이 반환됨
+  const apiStation = resolvedStation.endsWith("역")
+    ? resolvedStation.slice(0, -1)
+    : resolvedStation;
 
   const API_KEY = process.env.SEOUL_SUBWAY_API_KEY;
   if (!API_KEY) {
@@ -58,9 +60,10 @@ export async function GET(request: Request) {
       );
     }
 
-    const list: RealtimeArrival[] = Array.isArray(data.realtimeArrivalList)
+    const list: RealtimeArrival[] = (Array.isArray(data.realtimeArrivalList)
       ? data.realtimeArrivalList
-      : [];
+      : []
+    ).filter((item) => !UNSUPPORTED_SUBWAY_IDS.has(item.subwayId));
 
     if (list.length === 0) {
       return NextResponse.json(

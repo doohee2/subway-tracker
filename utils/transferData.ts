@@ -14,11 +14,11 @@ transferData.forEach((record) => {
   stationIndex.get(key)!.push(record);
 });
 
-// 역명 정규화 (서울역 예외 유지, '역' 및 괄호 부역명 제거)
+// 역명 정규화 (서울/서울역 통일 유지, '역' 및 괄호 부역명 제거)
 export function normalizeStationKey(stationName: string): string {
   if (!stationName) return '';
   const trimmed = stationName.trim();
-  if (trimmed === '서울역') return '서울역';
+  if (trimmed === '서울' || trimmed === '서울역') return '서울역';
   return trimmed.replace(/역$/, '').replace(/\(.*?\)/g, '').trim();
 }
 

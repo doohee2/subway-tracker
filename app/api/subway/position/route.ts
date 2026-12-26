@@ -15,6 +15,13 @@ export async function GET(request: Request) {
   }
 
   const { lineName } = validation.data;
+  if (lineName.toUpperCase().includes("GTX")) {
+    return NextResponse.json(
+      { realtimePositionList: [] },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const API_KEY = process.env.SEOUL_SUBWAY_API_KEY;
 
   if (!API_KEY) {

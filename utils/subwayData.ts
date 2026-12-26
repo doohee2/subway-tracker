@@ -329,18 +329,21 @@ function populatePathEdgeTimes(path: StationInfo[], byCode: Map<string, StationI
  * 역 이름의 별칭(Alias)이 있는 경우 실제 이름(NM)으로 변환합니다.
  */
 export function getStationRealName(searchName: string): string {
-  if (!searchName) return searchName;
+  const trimmed = searchName?.trim();
+  if (!trimmed) return searchName;
 
-  // '역' 제거하고 비교
-  const cleanName = searchName.replace(/역$/, '');
+  // 서울/서울역은 일반 지하철 표준명인 '서울역'으로 통일 (GTX-A '서울' 매칭 방지)
+  const canonicalInput = trimmed === '서울' ? '서울역' : trimmed;
+  const cleanName = canonicalInput === '서울역' ? '서울역' : canonicalInput.replace(/역$/, '');
 
   const stations = loadStationsData();
   const match = stations.find(
     (s) =>
-      s.station_nm === cleanName ||
-      s.station_nm === searchName ||
-      (s.station_alias && s.station_alias.includes(cleanName)) ||
-      (s.station_alias && s.station_alias.includes(searchName))
+      !s.line_num.toUpperCase().includes('GTX') &&
+      (s.station_nm === cleanName ||
+        s.station_nm === canonicalInput ||
+        (s.station_alias && s.station_alias.includes(cleanName)) ||
+        (s.station_alias && s.station_alias.includes(canonicalInput)))
   );
 
   if (match) {
@@ -350,7 +353,7 @@ export function getStationRealName(searchName: string): string {
       : match.station_nm;
   }
 
-  return searchName;
+  return canonicalInput;
 }
 
 // getDirectionLabel은 ./subwayFormat에서 import 후 re-export 됨

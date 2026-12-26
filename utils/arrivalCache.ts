@@ -14,7 +14,7 @@ export interface ArrivalSnapshot {
 function normalizeStationForCache(name?: string): string {
   if (!name) return "";
   const trimmed = name.trim();
-  if (trimmed === "서울역") return "서울역";
+  if (trimmed === "서울" || trimmed === "서울역") return "서울역";
   return trimmed.replace(/역$/, "");
 }
 
