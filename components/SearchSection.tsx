@@ -91,7 +91,11 @@ export default function SearchSection({
                 </button>
                 <button
                   onClick={() => onRecentClick(station)}
-                  className="px-3 py-1 rounded-full bg-surface-container text-on-surface-variant font-body-sm text-body-sm hover:bg-surface-container-high transition-colors cursor-pointer flex items-center justify-center h-[28px]"
+                  className={`px-3 py-1 rounded-full font-body-sm text-body-sm transition-colors cursor-pointer flex items-center justify-center h-[28px] border ${
+                    isPinned
+                      ? "bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-200 dark:border-amber-400/40 dark:hover:bg-amber-500/25 font-semibold shadow-xs"
+                      : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high border-transparent"
+                  }`}
                 >
                   {station}
                 </button>

@@ -320,13 +320,13 @@ export default function FavoritesModal({
         <div className="flex items-center justify-between pb-2 border-b dark:border-slate-800 border-slate-200 shrink-0">
           <div className="flex items-center gap-2">
             <span
-              className="material-symbols-outlined text-amber-500 text-[24px] sm:text-[28px] drop-shadow-sm"
+              className="material-symbols-outlined text-amber-500 text-[28px] sm:text-[34px] drop-shadow-sm"
               style={{ fontVariationSettings: "'FILL' 1" }}
             >
               star
             </span>
             <h3 className="flex items-center" aria-label="Subway Tracker">
-              <svg viewBox="0 0 360 60" className="h-[22px] sm:h-[26px] w-auto drop-shadow-sm" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <svg viewBox="0 0 360 60" className="h-[28px] sm:h-[34px] w-auto drop-shadow-sm" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                 <text x="0" y="45" fontWeight="900" fontSize="42" letterSpacing="-0.04em" className="fill-indigo-600 dark:fill-indigo-400 transition-colors duration-300">Subway</text>
                 <circle cx="178" cy="32" r="6" className="fill-indigo-600 dark:fill-indigo-400 transition-colors duration-300" />
                 <path d="M184 32 L200 32" stroke="currentColor" strokeWidth="4" className="stroke-indigo-600 dark:stroke-indigo-400 transition-colors duration-300" strokeDasharray="4 4" />
