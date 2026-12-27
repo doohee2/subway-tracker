@@ -17,6 +17,13 @@ import { getLineColor, getLineNumberText } from "@/utils/subwayColors";
 import { createClientError, extractClientErrorInfo, formatUserErrorMessage } from "@/utils/errorMessage";
 import { loadArrivalSnapshot, saveArrivalSnapshot } from "@/utils/arrivalCache";
 import {
+  DirectionOrder,
+  loadStationPreference,
+  saveStationLinePreference,
+  clearStationLinePreference,
+  saveStationDirectionPreference,
+} from "@/utils/stationPreferences";
+import {
   StationRecord,
   loadPinnedStations,
   loadRecentStations,
@@ -75,7 +82,7 @@ export default function Home() {
   const [arrivalGroups, setArrivalGroups] = useState<ArrivalGroup[]>([]);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [selectedLine, setSelectedLine] = useState<string>("ALL");
-  const [directionOrder, setDirectionOrder] = useState<"up_first" | "down_first">("up_first");
+  const [directionOrder, setDirectionOrder] = useState<DirectionOrder>("up_first");
   const [currentStation, setCurrentStation] = useState<string>("");
   const [initialSearchValue, setInitialSearchValue] = useState("");
   const [status, setStatus] = useState<{
@@ -119,8 +126,12 @@ export default function Home() {
 
   const handleSearch = async (
     station: string,
-    targetLine: string = "ALL",
-    options?: { fresh?: boolean; preserveExisting?: boolean }
+    targetLine?: string,
+    options?: {
+      fresh?: boolean;
+      preserveExisting?: boolean;
+      directionOrder?: DirectionOrder;
+    }
   ) => {
     if (!station) return;
 
@@ -272,10 +283,23 @@ export default function Home() {
       const parsedGroups = Array.from(groupsMap.values());
       parsedGroups.sort((a, b) => a.lineName.localeCompare(b.lineName));
 
-      setArrivalGroups(parsedGroups);
-      setSelectedLine(targetLine);
+      const savedPref =
+        loadStationPreference(resolvedStation) ?? loadStationPreference(trimmedStation);
+      const requestedLine =
+        targetLine !== undefined ? targetLine : (savedPref?.line ?? "ALL");
+      const effectiveLine =
+        requestedLine !== "ALL" &&
+        !parsedGroups.some((g) => g.lineName === requestedLine)
+          ? "ALL"
+          : requestedLine;
+      const effectiveOrder: DirectionOrder =
+        options?.directionOrder ?? savedPref?.directionOrder ?? "up_first";
 
-      const nextDisplay = getDisplayGroups(parsedGroups, targetLine, directionOrder);
+      setArrivalGroups(parsedGroups);
+      setSelectedLine(effectiveLine);
+      setDirectionOrder(effectiveOrder);
+
+      const nextDisplay = getDisplayGroups(parsedGroups, effectiveLine, effectiveOrder);
       if (nextDisplay.length > 0) {
         setExpandedGroups(new Set([getGroupKey(nextDisplay[0])]));
       } else {
@@ -286,10 +310,10 @@ export default function Home() {
       if (data.realtimeArrivalList.length > 0) {
         const arrivalList: RealtimeArrival[] = data.realtimeArrivalList;
         const targetArrivals =
-          targetLine === "ALL"
+          effectiveLine === "ALL"
             ? arrivalList
             : arrivalList.filter(
-                (item) => (SUBWAY_LINE_ID_MAP[item.subwayId] || item.subwayId) === targetLine
+                (item) => (SUBWAY_LINE_ID_MAP[item.subwayId] || item.subwayId) === effectiveLine
               );
         const recptnSource = targetArrivals.length > 0 ? targetArrivals : arrivalList;
         const latestRecptnTime = getLatestReceptionDate(
@@ -350,14 +374,25 @@ export default function Home() {
     if (targetStation) {
       const snapshot = loadArrivalSnapshot(targetStation);
       if (snapshot && snapshot.groups.length > 0) {
+        const snapshotPref =
+          loadStationPreference(snapshot.station) ?? loadStationPreference(targetStation);
+        const snapLine =
+          snapshotPref?.line &&
+          snapshot.groups.some((g) => g.lineName === snapshotPref.line)
+            ? snapshotPref.line
+            : "ALL";
+        const snapOrder: DirectionOrder = snapshotPref?.directionOrder ?? "up_first";
+
         setCurrentStation(snapshot.station);
         setInitialSearchValue(snapshot.station);
         setArrivalGroups(snapshot.groups);
-        const nextDisplay = getDisplayGroups(snapshot.groups, "ALL", directionOrder);
+        setSelectedLine(snapLine);
+        setDirectionOrder(snapOrder);
+        const nextDisplay = getDisplayGroups(snapshot.groups, snapLine, snapOrder);
         if (nextDisplay.length > 0) {
           setExpandedGroups(new Set([getGroupKey(nextDisplay[0])]));
         }
-        handleSearch(targetStation, "ALL", { preserveExisting: true });
+        handleSearch(targetStation, undefined, { preserveExisting: true });
       } else {
         setInitialSearchValue(targetStation);
         handleSearch(targetStation);
@@ -375,7 +410,7 @@ export default function Home() {
       const customEvent = e as CustomEvent<{ station: string }>;
       if (customEvent.detail?.station) {
         setInitialSearchValue(customEvent.detail.station);
-        handleSearch(customEvent.detail.station, "ALL", { fresh: true });
+        handleSearch(customEvent.detail.station, undefined, { fresh: true });
       }
     };
 
@@ -415,13 +450,26 @@ export default function Home() {
     }
 
     if (currentStation) {
-      handleSearch(currentStation, line, { fresh: true, preserveExisting: true });
+      if (line === "ALL") {
+        clearStationLinePreference(currentStation);
+      } else {
+        saveStationLinePreference(currentStation, line);
+      }
+      handleSearch(currentStation, line, {
+        fresh: true,
+        preserveExisting: true,
+        directionOrder,
+      });
     }
   };
 
   const handleDirectionToggle = () => {
-    const nextOrder = directionOrder === "up_first" ? "down_first" : "up_first";
+    const nextOrder: DirectionOrder =
+      directionOrder === "up_first" ? "down_first" : "up_first";
     setDirectionOrder(nextOrder);
+    if (currentStation) {
+      saveStationDirectionPreference(currentStation, nextOrder);
+    }
     const nextDisplay = getDisplayGroups(arrivalGroups, selectedLine, nextOrder);
     if (nextDisplay.length > 0) {
       setExpandedGroups(new Set([getGroupKey(nextDisplay[0])]));
@@ -437,10 +485,14 @@ export default function Home() {
       <main className="flex-1 overflow-y-auto mt-16 pb-20 lg:pb-0 lg:ml-72 bg-surface">
         <div className="max-w-container-max mx-auto w-full p-4 md:p-lg flex flex-col gap-sm min-h-[calc(100vh-4rem)]">
           <SearchSection
-            onSearch={(station) => handleSearch(station, "ALL", { fresh: true })}
+            onSearch={(station) => handleSearch(station, undefined, { fresh: true })}
             onRefresh={() => {
               if (currentStation) {
-                handleSearch(currentStation, selectedLine, { fresh: true, preserveExisting: true });
+                handleSearch(currentStation, selectedLine, {
+                  fresh: true,
+                  preserveExisting: true,
+                  directionOrder,
+                });
               }
             }}
             recentSearches={orderedStations.map((s) => s.name)}
@@ -448,7 +500,7 @@ export default function Home() {
             onPinToggle={handlePinToggle}
             onRecentClick={(station) => {
               setInitialSearchValue(station);
-              handleSearch(station, "ALL", { fresh: true });
+              handleSearch(station, undefined, { fresh: true });
             }}
             initialValue={initialSearchValue}
             status={status}

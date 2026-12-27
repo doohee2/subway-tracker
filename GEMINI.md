@@ -21,7 +21,7 @@
 | :--- | :--- | :--- |
 | **실시간 도착 정보** | **역별 실시간 도착 조회** | 특정 지하철 역을 검색하여 상·하행(내선/외선) 방면별 실시간 도착 열차 목록과 잔여 시간/위치를 확인합니다. 연속 요청 시 경쟁 상태 방지(`AbortController`·요청 ID)와 호선별 최신 기준 시각(`recptnDt`) 산출을 지원합니다. |
 | | **역명 별칭(Alias) 자동 보정** | '서울역'을 제외한 '역' 접미사 자동 제거 및 사용자가 줄임말이나 혼동하기 쉬운 역명을 입력해도 정규 역명으로 자동 매핑합니다. |
-| | **호선별 필터, 상·하행 정렬 & 새로고침** | 조회 결과 내 호선별 아이콘 버튼('전체 조회' 포함)으로 원하는 호선만 필터링하고, `swap_vert` 버튼으로 상행/하행 표시 순서를 전환하며, 상태 배너 우측 기준 시각 버튼으로 원클릭 새로고침할 수 있습니다. |
+| | **호선별 필터, 상·하행 정렬 & 새로고침** | 조회 결과 내 호선별 아이콘 버튼('전체 조회' 포함)으로 원하는 호선만 필터링하고, `swap_vert` 버튼으로 상행/하행 표시 순서를 전환하며, 상태 배너 우측 기준 시각 버튼으로 원클릭 새로고침할 수 있습니다. 역별로 마지막 선택한 호선과 상·하행 순서를 로컬 스토리지에 기억해 직접 검색·즐겨찾기·최근 검색·초기 진입 시 자동 복원하며, `'전체 조회'` 클릭 시 저장된 호선 선택만 초기화됩니다. |
 | | **아코디언 카드 뷰** | 여러 노선이 교차하는 환승역에서도 노선별 도착 정보를 아코디언 형태로 접고 펼치며 깔끔하게 탐색할 수 있습니다. |
 | | **최근 검색 기록 & 핀 고정** | 브라우저 로컬 스토리지를 활용하여 최근 검색한 역을 저장하고 원클릭으로 재조회하며, `push_pin` 버튼으로 자주 찾는 역을 상단에 고정할 수 있습니다. |
 | **환승 및 빠른 탑승** | **노선 타임라인 바텀시트** | 운행 노선 상세 타임라인에서 정차할 환승역 옆 `swap_horiz` 아이콘을 터치하여 현재 열차 방면 기준 목적 노선별 빠른 하차문(예: 🚪 7-1)을 슬라이드 카드로 즉시 확인합니다. |
@@ -80,14 +80,14 @@ subway-tracker/
 │   └── environment.json              # Antigravity 클라우드 개발환경 초기화 설정 (npm ci)
 ├── app/                              # Next.js App Router (페이지 및 API 엔드포인트)
 │   ├── layout.tsx                    # 전역 레이아웃 (Server Component, Inter/Material Symbols 32종 서브셋 + preconnect, viewport.themeColor, Early Fetch, Header, Navigation, ThemeProvider, AlarmManager)
-│   ├── page.tsx                      # 메인 페이지 (Client Component, 역 검색, 요청 경쟁 상태 방지, SWR 스냅샷 즉시 복원, 스켈레톤 UI, 실시간 도착 목록)
+│   ├── page.tsx                      # 메인 페이지 (Client Component, 역 검색, 요청 경쟁 상태 방지, SWR 스냅샷 즉시 복원, 역별 호선·상하행 설정 복원, 스켈레톤 UI, 실시간 도착 목록)
 │   ├── globals.css                   # Tailwind v4 지시어 및 전역 다크모드 커스텀 변수
 │   ├── favicon.ico                   # Next.js App Router 파비콘 (/favicon.ico 서빙)
 │   ├── alarms/page.tsx               # 알림 목록 관리 페이지 (Client Component, 알람 추가, 단건/전체 삭제, PWA 설치 유도, 모달 동적 로딩)
 │   ├── route/[trainNo]/page.tsx      # 실시간 열차 경로 추적 페이지 (Server Component, 정적 노선 경로 산출 후 RouteTrackerClient 렌더링)
 │   └── api/                          # 서버리스 API 라우트
-│       ├── subway/route.ts           # 서울시 실시간 역 도착 정보 프록시 API (Zod 검증, 서버 측 역명/다음역/환승유무 보강, no-store 실시간 조회, 에러 위생화)
-│       ├── subway/position/route.ts  # 서울시 실시간 열차 위치 프록시 API (Zod 검증, no-store 실시간 조회, 에러 위생화)
+│       ├── subway/route.ts           # 서울시 실시간 역 도착 정보 프록시 API (Zod 검증, GTX-A 1032 제외 및 '서울' 질의 통일, 서버 측 역명/다음역/환승유무 보강, no-store 실시간 조회, 에러 위생화)
+│       ├── subway/position/route.ts  # 서울시 실시간 열차 위치 프록시 API (Zod 검증, GTX 요청 즉시 빈 배열 반환, no-store 실시간 조회, 에러 위생화)
 │       ├── alarm/reserve/route.ts    # QStash 지연 발송 예약 API (Zod 검증, QStash 클라이언트 연동)
 │       ├── alarm/cancel/route.ts     # QStash 예약 취소 API (404 예외 처리, 로컬 동기화)
 │       └── push/route.ts             # QStash 웹훅 수신 및 Web Push 실제 발송 API (서명 검증, Zod 검증)
@@ -118,8 +118,9 @@ subway-tracker/
 │   ├── push.ts                       # web-push 라이브러리 연동 및 VAPID 설정
 │   ├── qstash.ts                     # Upstash QStash 인스턴스 및 Receiver 팩토리
 │   ├── stationHistory.ts             # 최근 검색 역 및 핀 고정 역 로컬 스토리지 입출력·정렬
+│   ├── stationPreferences.ts         # 역별 마지막 선택 호선·상하행 정렬 순서(stationDisplayPreferences, 최대 50개 역) 로컬 스토리지 CRUD 및 '전체 조회' 시 호선 초기화 유틸
 │   ├── subwayColors.ts               # 노선별 고유 헥스코드 및 UI 색상 매핑
-│   ├── subwayData.ts                 # 정적 지하철 데이터 메모이제이션(cachedStations/cachedByLine), 별칭 변환, 2/5호선 분기 및 BFS 경로 탐색
+│   ├── subwayData.ts                 # 정적 지하철 데이터 메모이제이션(cachedStations/cachedByLine), GTX 제외·'서울'→'서울역' 별칭 변환, 2/5호선 분기 및 BFS 경로 탐색
 │   ├── subwayFormat.ts               # JSON 의존성 없는 순수 노선 ID 맵, KST 시각 파싱(parseValidKSTDate/getLatestReceptionDate)/포맷, 방향 라벨 유틸
 │   └── transferData.ts               # 정제 환승 데이터 인덱스 및 역/노선/방향별 조회 유틸 (초기 진입 경로에서는 동적 import)
 ├── types/                            # TypeScript 타입 선언
@@ -311,6 +312,19 @@ PWA 콜드 스타트(홈 화면 실행 → 첫 화면 표시 → 실시간 도�
     *   `/`·`/alarms` 초기 청크 내 대용량 JSON(`subway_data.json`, `subway_transfer_data.json`) 포함 여부: **0건 (완전 제거)**
     *   `public/apple-icon.png` 용량: **`3,921.2 KB` → `23.82 KB`** (`180×180`, **-99.4%**)
 
+### 5.12. GTX 노선 제외, 서울역 조회 통일 및 역별 호선·상하행 표시 설정 기억
+1.  **GTX-A(`1032`) 미지원 필터링 및 `"서울"`/`"서울역"` 조회 통일**:
+    *   서울시 공공데이터 `realtimeStationArrival` API는 `"서울"` 질의 시 일반 지하철(1·4·경의중앙·공항철도), `"서울역"` 질의 시 GTX-A(`1032`)만 반환하는 비대칭 동작을 보입니다.
+    *   정적 JSON(`subway_data.json`, `subway_transfer_data.json`)은 추후 재지원 가능성을 위해 수정하지 않고, 조회/정규화 계층에서 처리합니다.
+    *   `app/api/subway/route.ts`에서 `UNSUPPORTED_SUBWAY_IDS = new Set(["1032"])`를 필터링하고, `"서울역"` 예외 없이 끝의 `"역"`을 떼어(`"서울"`) 질의하도록 통일했습니다. `app/api/subway/position/route.ts`도 `"GTX"` 포함 노선 요청 시 빈 배열을 즉시 반환합니다.
+    *   내부 표준 키 및 역명 해석(`utils/subwayData.ts`의 `getStationRealName`, `utils/arrivalCache.ts`, `utils/transferData.ts`, `utils/stationPreferences.ts`)에서는 `"서울"`과 `"서울역"`을 모두 `"서울역"`으로 통일하며, `getStationRealName` 탐색 시 GTX 노선을 제외합니다.
+2.  **역별 마지막 선택 호선·상하행 정렬 순서 기억 (`utils/stationPreferences.ts`, `app/page.tsx`)**:
+    *   `localStorage`의 `stationDisplayPreferences` 키에 역별 `{ line?, directionOrder?, updatedAt }` 맵을 최대 50개 역까지 저장합니다(초과 시 오래된 항목부터 정리).
+    *   초기 진입(SWR 캐시 즉시 복원 포함), 검색창 직접 입력, 최근 검색/핀 역 태그 클릭, 즐겨찾기 모달 클릭(`searchStation`), `/?station=` URL 진입 모두에서 해당 역의 마지막 호선·상하행 순서를 자동 복원합니다.
+    *   막차 시간대 등으로 저장된 호선이 현재 응답에 없을 경우 저장값은 지우지 않고 화면만 `'전체 조회'`(`"ALL"`)로 폴백 표시합니다.
+    *   호선 버튼 클릭 시 해당 역의 `line`을 저장하고, `'전체 조회'` 클릭 시 `clearStationLinePreference()`로 `line`만 제거합니다(`directionOrder`는 유지되며, 둘 다 없으면 해당 역 키 삭제). 상·하행 토글 시 `directionOrder`를 저장합니다.
+    *   데이터 초기화 시 `utils/cachePurging.ts`의 `wipeAllSensitiveAppData()`가 `stationDisplayPreferences`도 함께 삭제합니다.
+
 ---
 
 ## 6. 구현의 기술적 특징 및 주의사항 (Developer Notes)
@@ -321,7 +335,8 @@ PWA 콜드 스타트(홈 화면 실행 → 첫 화면 표시 → 실시간 도�
 
 ### 6.2. 서울 공공데이터 지하철 API 및 역명 매핑 특이사항
 *   **역명 접미사 및 공식 별칭(Alias) 정규화**:
-    *   서울시 `realtimeStationArrival` API는 `'서울역'`을 제외하고 `'역'` 접미사가 붙어 있으면 조회가 실패하므로 `SearchSection.tsx`와 `app/api/subway/route.ts` 모두 `'서울역'` 예외를 유지한 채 역명 끝의 `'역'`을 자동으로 제거합니다.
+    *   UI와 내부 정규화 키(`SearchSection.tsx`, `getStationRealName`, `arrivalCache.ts`, `transferData.ts`, `stationPreferences.ts`)에서는 `"서울"`/`"서울역"`을 모두 `"서울역"`으로 통일합니다.
+    *   반면 서울시 `realtimeStationArrival` API는 일반 지하철 노선(1·4·경의중앙·공항철도)을 `"서울"` 질의에서만 반환하고 `"서울역"` 질의에서는 GTX-A(`1032`)만 반환하므로, `app/api/subway/route.ts`에서는 예외 없이 끝의 `'역'`을 제거해 질의한 뒤 `UNSUPPORTED_SUBWAY_IDS`(`"1032"`)를 필터링합니다.
     *   또한 `'천호'`처럼 괄호 부역명이 포함된 역은 API 질의 시 `'천호(풍납토성)'`으로 조회해야 정확히 반환되는 경우가 있어, `getStationRealName()`을 통해 `station_alias[0]`의 공식 명칭으로 자동 치환하여 요청합니다.
 *   **CORS 및 키 노출 방어**: 외부 공공 API는 브라우저에서 직접 호출하지 않고 반드시 내부 API 라우트(`app/api/subway/*`)를 통하도록 프록시 처리하여 CORS 에러와 API Key 클라이언트 노출을 원천 방지합니다.
 

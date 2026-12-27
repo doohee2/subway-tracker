@@ -41,6 +41,7 @@ export async function wipeAllSensitiveAppData(): Promise<void> {
       localStorage.removeItem("openFavoritesOnStart");
       localStorage.removeItem("lastRoute");
       localStorage.removeItem("lastArrivalSnapshot");
+      localStorage.removeItem("stationDisplayPreferences");
       localStorage.removeItem("recent_stations");
       console.log("[PWA Security] Local storage sensitive data purged.");
     } catch (error) {
