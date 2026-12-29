@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "generate:transfer": "node scripts/generate_transfer_data.js",
-    "generate:subway": "node scripts/generate_subway_data.js"
+    "generate:subway": "node scripts/generate_subway_data.js",
+    "collect:edges": "node scripts/collect_realtime_edges.js"
   },
   "dependencies": {
     "@upstash/qstash": "^2.10.1",
