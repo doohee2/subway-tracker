@@ -1,49 +1,26 @@
 const fs = require('fs');
 const path = require('path');
 
+// 1계층(원본 마스터 + 자동 수집) / 2계층(최소 수동 오버라이드) / 3계층(통합 산출물)
 const stationsPath = path.join(__dirname, '../json/stations.json');
-const distancesPath = path.join(__dirname, '../json/distances.json');
 const aliasesPath = path.join(__dirname, '../json/stations_nm_alias.json');
-const adjustPath = path.join(__dirname, '../json/adjust.json');
+const measuredEdgesPath = path.join(__dirname, '../json/measured_edges.json');
+const edgeOverridesPath = path.join(__dirname, '../json/edge_overrides.json');
 const outputPath = path.join(__dirname, '../json/subway_data.json');
 
-// Read JSON files
 const stationsData = JSON.parse(fs.readFileSync(stationsPath, 'utf8')).DATA;
-const distancesData = fs.existsSync(distancesPath)
-  ? JSON.parse(fs.readFileSync(distancesPath, 'utf8')).DATA
-  : [];
 const aliasesData = fs.existsSync(aliasesPath)
   ? JSON.parse(fs.readFileSync(aliasesPath, 'utf8'))
   : [];
-const adjustData = fs.existsSync(adjustPath)
-  ? JSON.parse(fs.readFileSync(adjustPath, 'utf8'))
-  : [];
-
-function normalizeRouteLine(lineName) {
-  const match = lineName.match(/(\d+)호선/);
-  if (match) {
-    return parseInt(match[1], 10).toString();
-  }
-  return lineName;
-}
-
-function isMatch(name1, name2) {
-  if (!name1 || !name2) return false;
-  const clean1 = name1.replace(/\(.*\)$/, '').replace(/역$/, '');
-  const clean2 = name2.replace(/\(.*\)$/, '').replace(/역$/, '');
-  return (
-    name1 === name2 ||
-    clean1 === clean2 ||
-    name1.includes(name2) ||
-    name2.includes(name1)
-  );
-}
-
-function hmToSeconds(hm) {
-  if (!hm || !hm.includes(':')) return 0;
-  const parts = hm.split(':');
-  return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
-}
+const measuredData = fs.existsSync(measuredEdgesPath)
+  ? JSON.parse(fs.readFileSync(measuredEdgesPath, 'utf8'))
+  : { express_stops: {}, edges: {} };
+const overrideData = fs.existsSync(edgeOverridesPath)
+  ? JSON.parse(fs.readFileSync(edgeOverridesPath, 'utf8'))
+  : { express_stops_add: {}, express_stops_remove: {}, edges: {} };
+const prevSubwayData = fs.existsSync(outputPath)
+  ? JSON.parse(fs.readFileSync(outputPath, 'utf8'))
+  : null;
 
 function secondsToHm(seconds) {
   if (isNaN(seconds) || seconds <= 0) return '0:00';
@@ -57,58 +34,11 @@ function compareFrCode(a, b) {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 }
 
-/**
- * 노선별 급행 정차역 목록 (역명 기준)
- */
-const EXPRESS_STOP_NAMES = {
-  '01호선': new Set([
-    // 경원선 급행 (동두천~광운대)
-    '동두천', '동두천중앙', '지행', '덕정', '양주', '의정부', '회룡', '도봉산', '창동', '광운대',
-    // 서울 도심 및 경인·경부 공통
-    '청량리', '제기동', '신설동', '동묘앞', '동대문', '종로5가', '종로3가', '종각', '시청', '서울역',
-    '용산', '노량진', '대방', '신길', '영등포', '신도림', '구로',
-    // 경인선 급행 (구로~동인천)
-    '개봉', '역곡', '부천', '송내', '부평', '동암', '주안', '제물포', '동인천', '인천',
-    // 경부선 급행 (구로~천안/신창)
-    '가산디지털단지', '금천구청', '안양', '금정', '군포', '의왕', '성균관대', '수원', '병점', '오산',
-    '서정리', '평택지제', '평택', '성환', '두정', '천안', '아산', '온양온천', '신창'
-  ]),
-  '04호선': new Set([
-    // 과천·안산선 급행 (금정~오이도) 및 서울 본선 연결
-    '금정', '산본', '상록수', '중앙', '초지', '안산', '정왕', '오이도',
-    '범계', '평촌', '인덕원', '정부과천청사', '과천', '사당', '동작', '이촌', '서울역', '명동', '충무로', '동대문역사문화공원', '동대문', '혜화', '성신여대입구', '길음', '미아사거리', '창동', '노원', '상계', '당고개', '불암산'
-  ]),
-  '09호선': new Set([
-    '김포공항', '마곡나루', '가양', '염창', '당산', '여의도', '노량진', '동작',
-    '고속터미널', '신논현', '선정릉', '봉은사', '종합운동장', '석촌', '올림픽공원', '중앙보훈병원'
-  ]),
-  '경의선': new Set([
-    '문산', '금촌', '금릉', '운정', '야당', '탄현', '일산', '백마', '대곡', '행신',
-    '디지털미디어시티', '가좌', '홍대입구', '공덕', '용산', '신촌', '서울역',
-    '이촌', '옥수', '왕십리', '청량리', '회기', '상봉', '구리', '도농', '덕소', '도심', '양수', '양평', '용문'
-  ]),
-  '경춘선': new Set([
-    '청량리', '회기', '상봉', '별내', '퇴계원', '사릉', '평내호평', '마석', '청평', '가평', '강촌', '남춘천', '춘천'
-  ]),
-  '공항철도': new Set([
-    '서울역', '인천공항1터미널', '인천공항2터미널'
-  ]),
-  '수인분당선': new Set([
-    // 왕십리~죽전(전역) + 죽전~수원 급행 + 수원~오이도(수인선 급행) + 오이도~인천
-    '청량리', '왕십리', '서울숲', '압구정로데오', '강남구청', '선정릉', '선릉', '한티', '도곡', '구룡', '개포동', '대모산입구', '수서', '복정', '가천대', '태평', '모란', '야탑', '이매', '서현', '수내', '정자', '미금', '오리',
-    '죽전', '기흥', '망포', '수원시청', '수원', '고색', '한대앞', '중앙', '초지', '안산', '정왕', '오이도',
-    '소래포구', '인천논현', '원인재', '연수', '인하대', '인천'
-  ])
-};
-
-function isExpressStation(line, stationName) {
-  const set = EXPRESS_STOP_NAMES[line];
-  if (!set) return true; // 급행 미운행 노선은 전역 정차로 간주
-  const clean = stationName.replace(/\(.*\)$/, '').replace(/역$/, '').trim();
-  return set.has(clean) || set.has(stationName);
+function edgeKey(line, fromName, toName) {
+  return `${line}|${fromName}->${toName}`;
 }
 
-// Map aliases by station name
+// 별칭(서울시 실시간 도착 API 공식 괄호 부역명 참조 데이터) 매핑
 const aliasMap = {};
 stationsData.forEach((st) => {
   const nm = st.station_nm;
@@ -127,7 +57,7 @@ aliasesData.forEach((item) => {
   });
 });
 
-// Group stations by line_num
+// 노선별 역 그룹핑
 const lines = {};
 stationsData.forEach((station) => {
   const line = station.line_num;
@@ -217,64 +147,135 @@ function buildLineSegments(line, lineStations) {
   return [{ codes: sorted }];
 }
 
-function findBaseDistanceSeconds(line, stA, stB, lineDistances) {
-  if (!stA || !stB) return 0;
-
-  if (
-    line === '05호선' &&
-    ((stA.fr_code === '548' && stB.fr_code === 'P549') ||
-      (stA.fr_code === 'P549' && stB.fr_code === '548'))
-  ) {
-    const dunchon = lineDistances.find((d) => isMatch(d.sbwy_stns_nm, '둔촌동'));
-    return dunchon ? hmToSeconds(dunchon.hm) : 0;
-  }
-
-  for (let k = 0; k < lineDistances.length - 1; k++) {
-    const currD = lineDistances[k];
-    const nextD = lineDistances[k + 1];
-    if (isMatch(currD.sbwy_stns_nm, stA.station_nm) && isMatch(nextD.sbwy_stns_nm, stB.station_nm)) {
-      const sec = hmToSeconds(nextD.hm);
-      if (sec > 0) return sec;
-    }
-    if (isMatch(currD.sbwy_stns_nm, stB.station_nm) && isMatch(nextD.sbwy_stns_nm, stA.station_nm)) {
-      const sec = hmToSeconds(nextD.hm);
-      if (sec > 0) return sec;
-    }
-  }
-  return 0;
+// 검증 게이트 2 준비: 노선별 실존 역명 집합
+const lineStationNames = new Map();
+for (const [line, list] of Object.entries(lines)) {
+  lineStationNames.set(line, new Set(list.map((s) => s.station_nm)));
 }
 
-function findShortestPathCodes(stationMap, adjMap, startName, endName) {
-  const stations = Object.values(stationMap);
-  const startNode = stations.find((s) => isMatch(s.station_name, startName));
-  const endNode = stations.find((s) => isMatch(s.station_name, endName));
-  if (!startNode || !endNode) return null;
+const validationErrors = [];
 
-  const queue = [[startNode.fr_code]];
-  const visited = new Set([startNode.fr_code]);
-
-  while (queue.length > 0) {
-    const pathCodes = queue.shift();
-    const curr = pathCodes[pathCodes.length - 1];
-    if (curr === endNode.fr_code) return pathCodes;
-
-    const neighbors = adjMap.get(curr) || [];
-    for (const edge of neighbors) {
-      if (!visited.has(edge.to)) {
-        visited.add(edge.to);
-        queue.push([...pathCodes, edge.to]);
-      }
-    }
+function checkStationExists(sourceLabel, line, name) {
+  const nameSet = lineStationNames.get(line);
+  if (!nameSet) {
+    validationErrors.push(`[미매칭 노선] ${sourceLabel}: 알 수 없는 노선 "${line}"`);
+    return false;
   }
-  return null;
+  if (!nameSet.has(name)) {
+    validationErrors.push(`[미매칭 역명] ${sourceLabel}: "${line}"에 "${name}" 역이 없습니다.`);
+    return false;
+  }
+  return true;
+}
+
+// measured_edges.json 및 edge_overrides.json 내 역명 검증
+const measuredExpressStops = measuredData.express_stops || {};
+const overrideExpressAdd = overrideData.express_stops_add || {};
+const overrideExpressRemove = overrideData.express_stops_remove || {};
+const measuredEdgesMap = measuredData.edges || {};
+const overrideEdgesMap = overrideData.edges || {};
+
+for (const [line, names] of Object.entries(measuredExpressStops)) {
+  if (!Array.isArray(names)) continue;
+  for (const name of names) {
+    checkStationExists('measured_edges.express_stops', line, name);
+  }
+}
+for (const [line, names] of Object.entries(overrideExpressAdd)) {
+  if (!Array.isArray(names)) continue;
+  for (const name of names) {
+    checkStationExists('edge_overrides.express_stops_add', line, name);
+  }
+}
+for (const [line, names] of Object.entries(overrideExpressRemove)) {
+  if (!Array.isArray(names)) continue;
+  for (const name of names) {
+    checkStationExists('edge_overrides.express_stops_remove', line, name);
+  }
+}
+for (const key of Object.keys(overrideEdgesMap)) {
+  const [line, pair] = key.split('|');
+  const [fromName, toName] = (pair || '').split('->');
+  if (!line || !fromName || !toName) {
+    validationErrors.push(`[잘못된 키 형식] edge_overrides.edges: "${key}" (기대: "노선|출발역->도착역")`);
+    continue;
+  }
+  checkStationExists('edge_overrides.edges', line, fromName);
+  checkStationExists('edge_overrides.edges', line, toName);
+}
+
+// 노선별 급행 정차역 집합 해석 (1계층 + 2계층 add/remove)
+function buildExpressStopSet(line) {
+  const baseList = measuredExpressStops[line];
+  if (!Array.isArray(baseList)) {
+    // 급행 미운행 노선은 전역 정차로 간주
+    return null;
+  }
+  const stopSet = new Set(baseList);
+  for (const addName of overrideExpressAdd[line] || []) {
+    stopSet.add(addName);
+  }
+  for (const removeName of overrideExpressRemove[line] || []) {
+    stopSet.delete(removeName);
+  }
+  return stopSet;
+}
+
+const sourceCounts = {
+  override: 0,
+  realtime_observed: 0,
+  timetable_mean: 0,
+  legacy_calibrated: 0,
+  default_fallback: 0,
+};
+
+function resolveEdgeDuration(line, fromName, toName, isTargetExpressStop) {
+  const key = edgeKey(line, fromName, toName);
+
+  // 2계층 우선: 수동 오버라이드
+  const ov = overrideEdgesMap[key];
+  if (ov && typeof ov.normal_sec === 'number' && ov.normal_sec > 0) {
+    const sec = Math.round(ov.normal_sec);
+    const expressSec =
+      typeof ov.express_sec === 'number' && ov.express_sec > 0
+        ? Math.round(ov.express_sec)
+        : isTargetExpressStop
+          ? Math.max(60, sec - 15)
+          : Math.max(45, sec - 30);
+    sourceCounts.override++;
+    return { sec, express_sec: Math.min(sec, expressSec), source: 'override' };
+  }
+
+  // 1계층: 자동 수집/추출 데이터
+  const m = measuredEdgesMap[key];
+  if (m && typeof m.normal_sec === 'number' && m.normal_sec > 0) {
+    const sec = Math.round(m.normal_sec);
+    const expressSec =
+      typeof m.express_sec === 'number' && m.express_sec > 0
+        ? Math.round(m.express_sec)
+        : isTargetExpressStop
+          ? Math.max(60, sec - 15)
+          : Math.max(45, sec - 30);
+    const src = m.source || 'legacy_calibrated';
+    sourceCounts[src] = (sourceCounts[src] || 0) + 1;
+    return { sec, express_sec: Math.min(sec, expressSec), source: src };
+  }
+
+  // 최하위 Fallback: 미측정 구간 기본값 (120초)
+  sourceCounts.default_fallback++;
+  return {
+    sec: 120,
+    express_sec: isTargetExpressStop ? 105 : 90,
+    source: 'default_fallback',
+  };
 }
 
 const unifiedData = [];
+let totalEdgeCount = 0;
 
 for (const line in lines) {
   const rawStations = lines[line];
-  const routLn = normalizeRouteLine(line);
-  const lineDistances = distancesData.filter((d) => d.sbwy_rout_ln === routLn);
+  const expressSet = buildExpressStopSet(line);
 
   const segments = buildLineSegments(line, rawStations);
   const orderedCodes = [];
@@ -315,7 +316,7 @@ for (const line in lines) {
       station_alias: allAliases,
       station_cd: st.station_cd,
       fr_code: st.fr_code,
-      is_express: isExpressStation(line, st.station_nm),
+      is_express: expressSet === null ? true : expressSet.has(st.station_nm),
       hm: '0:00',
       hm2: '0:00',
       adj_hm: '0:00',
@@ -326,23 +327,32 @@ for (const line in lines) {
   });
 
   const addDirectedEdge = (fromCode, toCode) => {
-    if (!stationMap[fromCode] || !stationMap[toCode]) return;
+    const fromSt = stationMap[fromCode];
+    const toSt = stationMap[toCode];
+    if (!fromSt || !toSt) return;
     const list = adjMap.get(fromCode);
     if (list.some((e) => e.to === toCode)) return;
 
-    const baseSec = findBaseDistanceSeconds(
-      line,
-      rawByCode[fromCode],
-      rawByCode[toCode],
-      lineDistances
-    );
+    const resolved = resolveEdgeDuration(line, fromSt.station_name, toSt.station_name, toSt.is_express);
+
+    // 검증 게이트 1: 시간 범위 검증 (45 <= sec <= 600, 30 <= express_sec <= sec)
+    if (resolved.sec < 45 || resolved.sec > 600) {
+      validationErrors.push(
+        `[시간 범위 오류] ${line} ${fromSt.station_name}->${toSt.station_name}: sec=${resolved.sec} (허용 45~600, source=${resolved.source})`
+      );
+    }
+    if (resolved.express_sec < 30 || resolved.express_sec > resolved.sec) {
+      validationErrors.push(
+        `[급행 시간 범위 오류] ${line} ${fromSt.station_name}->${toSt.station_name}: express_sec=${resolved.express_sec}, sec=${resolved.sec} (source=${resolved.source})`
+      );
+    }
 
     list.push({
       to: toCode,
-      baseSec,
-      sec: baseSec > 0 ? baseSec + 30 : 0,
-      express_sec: 0,
+      sec: resolved.sec,
+      express_sec: resolved.express_sec,
     });
+    totalEdgeCount++;
   };
 
   segments.forEach((seg) => {
@@ -357,126 +367,38 @@ for (const line in lines) {
     }
   });
 
-  // 1) 완행 adjust.json 적용 (!adj.is_express)
-  const normalAdjusts = adjustData.filter((a) => a.line_num === line && !a.is_express);
-  normalAdjusts.forEach((adj) => {
-    const isLine2FullLoop =
-      line === '02호선' &&
-      isMatch(adj.station_name_start, '시청') &&
-      isMatch(adj.station_name_end, '충정로');
-    const pathCodes = isLine2FullLoop
-      ? segments[0]?.codes
-      : findShortestPathCodes(
-          stationMap,
-          adjMap,
-          adj.station_name_start,
-          adj.station_name_end
-        );
-    if (!pathCodes || pathCodes.length < 2) return;
-
-    const segmentCount = pathCodes.length - 1;
-    let totalBaseSec = 0;
-    let hasZero = false;
-
-    for (let i = 0; i < segmentCount; i++) {
-      const u = pathCodes[i];
-      const v = pathCodes[i + 1];
-      const edge = (adjMap.get(u) || []).find((e) => e.to === v);
-      const bSec = edge ? edge.baseSec : 0;
-      totalBaseSec += bSec;
-      if (bSec === 0) hasZero = true;
-    }
-
-    const totSec = hmToSeconds(adj.tot_hm);
-    for (let i = 0; i < segmentCount; i++) {
-      const u = pathCodes[i];
-      const v = pathCodes[i + 1];
-      const forwardEdge = (adjMap.get(u) || []).find((e) => e.to === v);
-      const backwardEdge = (adjMap.get(v) || []).find((e) => e.to === u);
-
-      let calcSec = 0;
-      if (hasZero || totalBaseSec === 0) {
-        calcSec = Math.round(totSec / segmentCount);
-      } else {
-        const bSec = forwardEdge ? forwardEdge.baseSec : 0;
-        calcSec = Math.round(bSec * (totSec / totalBaseSec));
-      }
-
-      if (forwardEdge && forwardEdge.sec === 0) {
-        forwardEdge.sec = calcSec;
-      } else if (forwardEdge && (line === '02호선' || line === '수인분당선' || line === '신분당선')) {
-        forwardEdge.sec = calcSec;
-      }
-
-      if (backwardEdge && backwardEdge.sec === 0) {
-        backwardEdge.sec = calcSec;
-      } else if (backwardEdge && (line === '02호선' || line === '수인분당선' || line === '신분당선')) {
-        backwardEdge.sec = calcSec;
-      }
-    }
-  });
-
-  // 완행 Fallback (120초) 및 Step A: 물리 공식 기반 기본 express_sec 계산
-  for (const [, edgeList] of adjMap.entries()) {
-    edgeList.forEach((edge) => {
-      if (!edge.sec || edge.sec <= 0) {
-        edge.sec = 120;
-      }
-      const targetSt = stationMap[edge.to];
-      if (targetSt && targetSt.is_express) {
-        // 급행 정차역 도착: 정차시간(30초) 유지, 주행 가속분 15초 단축
-        edge.express_sec = Math.max(60, edge.sec - 15);
-      } else {
-        // 급행 통과역 무정차 통과: 정차시간(30초) + 가감속 손실(15초) = 45초 단축
-        edge.express_sec = Math.max(45, edge.sec - 45);
-      }
-    });
+  // 검증 게이트 3: 그래프 연결성 검증 (무방향 BFS로 고립 노드 탐지)
+  const undirected = new Map();
+  for (const code of orderedCodes) {
+    undirected.set(code, new Set());
   }
-
-  // 2) Step B: adjust.json의 급행 구간(adj.is_express === true) 총 소요시간 비례 배분 우선 적용!
-  const expressAdjusts = adjustData.filter((a) => a.line_num === line && a.is_express === true);
-  expressAdjusts.forEach((adj) => {
-    const pathCodes = findShortestPathCodes(
-      stationMap,
-      adjMap,
-      adj.station_name_start,
-      adj.station_name_end
-    );
-    if (!pathCodes || pathCodes.length < 2) return;
-
-    const segmentCount = pathCodes.length - 1;
-    let totalDefaultExpressSec = 0;
-
-    for (let i = 0; i < segmentCount; i++) {
-      const u = pathCodes[i];
-      const v = pathCodes[i + 1];
-      const forwardEdge = (adjMap.get(u) || []).find((e) => e.to === v);
-      totalDefaultExpressSec += forwardEdge ? forwardEdge.express_sec : 90;
+  for (const [u, edgeList] of adjMap.entries()) {
+    for (const e of edgeList) {
+      undirected.get(u)?.add(e.to);
+      undirected.get(e.to)?.add(u);
     }
-
-    const totExpressSec = hmToSeconds(adj.tot_hm);
-    if (totExpressSec <= 0 || totalDefaultExpressSec <= 0) return;
-
-    for (let i = 0; i < segmentCount; i++) {
-      const u = pathCodes[i];
-      const v = pathCodes[i + 1];
-      const forwardEdge = (adjMap.get(u) || []).find((e) => e.to === v);
-      const backwardEdge = (adjMap.get(v) || []).find((e) => e.to === u);
-
-      if (forwardEdge) {
-        forwardEdge.express_sec = Math.max(
-          30,
-          Math.round(forwardEdge.express_sec * (totExpressSec / totalDefaultExpressSec))
-        );
-      }
-      if (backwardEdge) {
-        backwardEdge.express_sec = Math.max(
-          30,
-          Math.round(backwardEdge.express_sec * (totExpressSec / totalDefaultExpressSec))
-        );
+  }
+  if (orderedCodes.length > 0) {
+    const visited = new Set([orderedCodes[0]]);
+    const queue = [orderedCodes[0]];
+    while (queue.length > 0) {
+      const curr = queue.shift();
+      for (const next of undirected.get(curr) || []) {
+        if (!visited.has(next)) {
+          visited.add(next);
+          queue.push(next);
+        }
       }
     }
-  });
+    if (visited.size !== orderedCodes.length) {
+      const unreachable = orderedCodes
+        .filter((c) => !visited.has(c))
+        .map((c) => `${stationMap[c]?.station_name}(${c})`);
+      validationErrors.push(
+        `[그래프 단절] ${line}: 고립/도달 불가 역 ${unreachable.length}개 -> ${unreachable.join(', ')}`
+      );
+    }
+  }
 
   // 최종 edges 배열 직렬화
   for (const [code, edgeList] of adjMap.entries()) {
@@ -498,9 +420,7 @@ for (const line in lines) {
       const nextCode = orderedCodes[i + 1];
       const nextEdge = edgeList.find((e) => e.to === nextCode) || edgeList[0];
       if (nextEdge) {
-        if (nextEdge.baseSec > 0) {
-          stObj.hm = secondsToHm(nextEdge.baseSec);
-        }
+        stObj.hm = secondsToHm(Math.max(30, nextEdge.sec - 30));
         stObj.adj_hm = secondsToHm(nextEdge.sec);
       }
     }
@@ -510,9 +430,7 @@ for (const line in lines) {
       const prevEdges = adjMap.get(prevCode) || [];
       const fromPrevEdge = prevEdges.find((e) => e.to === currCode) || edgeList[0];
       if (fromPrevEdge) {
-        if (fromPrevEdge.baseSec > 0) {
-          stObj.hm2 = secondsToHm(fromPrevEdge.baseSec);
-        }
+        stObj.hm2 = secondsToHm(Math.max(30, fromPrevEdge.sec - 30));
         stObj.adj_hm2 = secondsToHm(fromPrevEdge.sec);
       }
     }
@@ -521,5 +439,79 @@ for (const line in lines) {
   }
 }
 
+// 검증 게이트 실패 시 빌드 중단
+if (validationErrors.length > 0) {
+  console.error(`\n[VALIDATION FAILED] ${validationErrors.length} error(s) detected:`);
+  validationErrors.forEach((err) => console.error(`  - ${err}`));
+  process.exit(1);
+}
+
+// 검증 게이트 4: 출처 통계 및 이전 산출물 대비 Diff 요약 리포트
+console.log('=== [1/2] Edge Source Statistics ===');
+console.log(`Total stations: ${unifiedData.length}, Total directed edges: ${totalEdgeCount}`);
+for (const [src, cnt] of Object.entries(sourceCounts)) {
+  if (cnt > 0 || ['override', 'realtime_observed', 'timetable_mean', 'legacy_calibrated', 'default_fallback'].includes(src)) {
+    const pct = totalEdgeCount > 0 ? ((cnt / totalEdgeCount) * 100).toFixed(1) : '0.0';
+    console.log(`  - ${src}: ${cnt} (${pct}%)`);
+  }
+}
+
+if (Array.isArray(prevSubwayData)) {
+  const prevByKey = new Map();
+  const prevNameByLineCode = new Map();
+  for (const s of prevSubwayData) {
+    prevByKey.set(`${s.line_num}|${s.fr_code}`, s);
+    prevNameByLineCode.set(`${s.line_num}|${s.fr_code}`, s.station_name);
+  }
+  const currByKey = new Map();
+  const currNameByLineCode = new Map();
+  for (const s of unifiedData) {
+    currByKey.set(`${s.line_num}|${s.fr_code}`, s);
+    currNameByLineCode.set(`${s.line_num}|${s.fr_code}`, s.station_name);
+  }
+
+  const addedStations = [...currByKey.keys()].filter((k) => !prevByKey.has(k));
+  const removedStations = [...prevByKey.keys()].filter((k) => !currByKey.has(k));
+  const expressChanges = [];
+  const bigEdgeChanges = [];
+
+  for (const [k, currSt] of currByKey.entries()) {
+    const prevSt = prevByKey.get(k);
+    if (!prevSt) continue;
+    if (Boolean(prevSt.is_express) !== Boolean(currSt.is_express)) {
+      expressChanges.push(`${currSt.line_num} ${currSt.station_name}: ${prevSt.is_express} -> ${currSt.is_express}`);
+    }
+    const prevEdges = new Map((prevSt.edges || []).map((e) => [e.to, e]));
+    for (const e of currSt.edges || []) {
+      const pe = prevEdges.get(e.to);
+      if (!pe) continue;
+      const diff = e.sec - pe.sec;
+      if (Math.abs(diff) >= 30) {
+        const toName = currNameByLineCode.get(`${currSt.line_num}|${e.to}`) || e.to;
+        bigEdgeChanges.push({
+          label: `${currSt.line_num} ${currSt.station_name}->${toName}`,
+          diff,
+          prev: pe.sec,
+          curr: e.sec,
+        });
+      }
+    }
+  }
+
+  bigEdgeChanges.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+
+  console.log('\n=== [2/2] Diff Summary vs Previous subway_data.json ===');
+  console.log(`Stations added: ${addedStations.length}, removed: ${removedStations.length}`);
+  console.log(`Express flag changes: ${expressChanges.length}`);
+  if (expressChanges.length > 0) {
+    expressChanges.slice(0, 10).forEach((c) => console.log(`  * ${c}`));
+  }
+  console.log(`Edges changed by >= 30s: ${bigEdgeChanges.length}`);
+  bigEdgeChanges.slice(0, 10).forEach((c) => {
+    const sign = c.diff > 0 ? '+' : '';
+    console.log(`  * ${c.label}: ${c.prev}s -> ${c.curr}s (${sign}${c.diff}s)`);
+  });
+}
+
 fs.writeFileSync(outputPath, JSON.stringify(unifiedData, null, 2));
-console.log(`Successfully generated graph+express subway_data.json with ${unifiedData.length} stations.`);
+console.log(`\nSuccessfully generated 3-layer subway_data.json (${unifiedData.length} stations, validation gates passed).`);

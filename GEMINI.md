@@ -127,15 +127,14 @@ subway-tracker/
 │   ├── alarm.ts                      # 알람, 웹푸시 구독, 페이로드, 에러코드 타입
 │   ├── subway.ts                     # 서울시 공공데이터 API 응답 및 가공 지하철 데이터 타입
 │   └── transfer.ts                   # 정제 환승 레코드 및 노선/방향 선택 옵션 타입
-├── json/                             # 지하철 정적 데이터셋
-│   ├── subway_data.json              # 통합 정적 데이터 (역 기본정보, 인접역 그래프 간선, 별칭 통합본 — 799개 역)
-│   ├── subway_standard_timetables.json # 전처리된 역별·방향별 표준 열차 시간표 데이터 (보류 기능용 사전 빌드 산출물)
-│   ├── subway_transfer_data.json     # 정제된 환승 및 빠른 탑승 위치 데이터 (494개 레코드)
-│   ├── subway_transfer_info_v4.json  # 최신 원본 환승 정보 데이터셋 v4 (버전 자동 감지)
-│   ├── stations.json                 # 원본 역 정보 데이터
-│   ├── distances.json                # 원본 역간 소요시간 데이터
-│   ├── stations_nm_alias.json        # 역명 별칭 데이터
-│   └── adjust.json                   # 노선별·급행 구간 총 소요시간 보정 파라미터 (44개 구간)
+├── json/                             # 지하철 정적 데이터셋 (3계층 구조)
+│   ├── subway_data.json              # [3계층 산출물] 통합 정적 데이터 (역 기본정보, 인접역 그래프 간선, 별칭 통합본 — 799개 역, 1,548 간선)
+│   ├── measured_edges.json           # [1계층 자동 수집] 방향별·종별(완행·급행) 역간 소요시간 및 급행 정차역 (1,342 간선, 247.1 KB)
+│   ├── edge_overrides.json           # [2계층 수동 예외] 신규 개통 공백기/긴급 오차 임시 패치 전용
+│   ├── stations.json                 # [1계층 원본] 역 기본 정보 마스터
+│   ├── stations_nm_alias.json        # [1계층 원본] 서울시 실시간 도착정보 API(OA-12764) 공식 역코드/역명(괄호 부역명) 참조 데이터 (696건)
+│   ├── subway_transfer_data.json     # [3계층 산출물] 정제된 환승 및 빠른 탑승 위치 데이터 (494개 레코드)
+│   └── subway_transfer_info_v4.json  # [1계층 원본] 최신 원본 환승 정보 데이터셋 v4 (버전 자동 감지)
 ├── public/                           # 정적 웹 자산
 │   ├── sw.js                         # 순수 Cache API 서비스 워커 (App Shell SWR, Navigation Preload, 정적 자산/폰트/외부 이미지 캐싱, Web Push 처리)
 │   ├── manifest.json                 # PWA 웹 매니페스트 (id/scope 명시, 다크 테마 스플래시 #020617 통일)
@@ -143,12 +142,9 @@ subway-tracker/
 │   ├── icon-192x192.png              # PWA 매니페스트 표준 아이콘 (192×192)
 │   └── icon-512x512.png              # PWA 매니페스트 고해상도 아이콘 (512×512)
 ├── scripts/
-│   ├── generate_subway_data.js       # 정적 데이터 파일들을 통합 subway_data.json으로 빌드하는 스크립트
-│   ├── generate_transfer_data.js     # 최신 원본 환승 JSON(v*)을 정제해 subway_transfer_data.json으로 빌드하는 스크립트
-│   └── preprocess_subway.py          # 코레일 엑셀 및 서울교통공사 CSV 시간표 전처리 파이썬 스크립트
-├── docs/
-│   └── TIMETABLE_FEATURE_ON_HOLD.md  # 역별 시간표 조회 기능(Dexie.js) 개발 보류 현황 및 재개 조건 문서
-├── timetable/                        # 시간표 원본 데이터셋 (코레일 다이어그램 엑셀, 서울교통공사 CSV)
+│   ├── generate_subway_data.js       # 3계층 데이터 병합 및 4종 검증 게이트 수행 후 subway_data.json 빌드
+│   ├── collect_realtime_edges.js     # 실시간 열차 위치 API(realtimePosition) 관측 기반 measured_edges.json 자동 갱신 스크립트
+│   └── generate_transfer_data.js     # 최신 원본 환승 JSON(v*)을 정제해 subway_transfer_data.json으로 빌드하는 스크립트
 ├── next.config.ts                    # Next.js 전역 설정 (6대 HTTP 보안 헤더, CSP, /sw.js 전용 무캐시·CSP 헤더, 허용 개발 오리진)
 └── tsconfig.json                     # TypeScript 컴파일러 설정
 ```
@@ -157,15 +153,34 @@ subway-tracker/
 
 ## 5. 핵심 기능 구현 및 주요 수정사항 발전사 (Implementation & Evolution)
 
-### 5.1. 정적 데이터 통합 및 소요시간 자동 보정 알고리즘
-*   **4개 데이터셋의 단일 통합 (`generate_subway_data.js` -> `subway_data.json`)**:
-    *   기존에는 `stations.json`(역 정보), `distances.json`(역간 시간/거리), `stations_nm_alias.json`(역명 별칭), `adjust.json`(보정 시간)을 개별 관리했으나, 런타임 I/O 병목을 줄이기 위해 빌드 스크립트를 통해 단일 고속 JSON(`subway_data.json`)으로 통합 매핑했습니다.
-*   **누락 구간 비례 보정 (`adjust.json`)**:
-    *   공공데이터의 일부 구간 소요시간이 `0:00`으로 누락되어 있거나 실제 운행 시간과 오차가 있는 구간은, 노선별 공식 총 소요시간(`tot_hm`)을 각 역의 기준 시간(`hm`) 비율에 따라 비례 분배하거나 균등 배분하여 자동 보정(`adj_hm`, `adj_hm2`)합니다.
-*   **방향성 판별, 초기 오프셋 및 정차시간 가산 (`RouteTrackerClient.tsx`)**:
-    *   열차의 진행 방향을 이전 역과 현재 역의 `fr_code` 증감(`localeCompare`)으로 판별하여 오름차순(정방향)일 때는 `adj_hm2`/`hm2`, 내림차순(역방향)일 때는 `adj_hm`/`hm`을 선택합니다.
-    *   보정 시간(`adj_hm`/`adj_hm2`)이 있는 구간은 해당 값을 즉시 사용하고, 기본 시간(`hm`/`hm2`)만 있는 구간은 중간 정차역마다 **30초의 정차시간**을 합산합니다.
-    *   현재 열차 상태에 따라 **진입(`60초`), 도착(`30초`), 출발(`0초`)의 초기 오프셋(`initialOffset`)**을 부여하고, API의 **정보수신일시(`recptnDt`, KST 기준)**를 기점으로 각 역의 도착 예정 시각을 정밀하게 도출합니다. 데이터가 완전히 누락된 구간은 임의 추정을 멈추고 `--:--`로 표기합니다.
+### 5.1. 3계층 정적 데이터 아키텍처, 검증 게이트 및 소요시간 산출
+*   **3계층 데이터 분리 (`generate_subway_data.js` → `subway_data.json`)**:
+    *   **[1계층: 원본·자동 수집]** `stations.json`(역 기본정보), `stations_nm_alias.json`(서울시 실시간 도착 API `OA-12764` 공식 역코드/괄호 부역명 696건 — 29건 전부 괄호 부역명 쌍), `measured_edges.json`(자동 추출·수집된 방향별/종별 소요시간 및 급행 정차역 1,342간선, 수동 편집 금지).
+    *   **[2계층: 최소 예외 패치]** `edge_overrides.json`(신규 역 개통 직후 1~4주 공백기나 긴급 오차 제보 시에만 임시 등록; 실측 데이터 승격 시 제거).
+    *   **[3계층: 앱 런타임 산출물]** `subway_data.json`(앱이 실제로 읽는 유일한 통합 노선·그래프·소요시간 파일).
+*   **간선 소요시간 우선순위(Waterfall)**:
+    1.  `edge_overrides.json` (2계층 수동 임시 오버라이드)
+    2.  `measured_edges.json` (1계층 `realtime_observed` → `timetable_mean` → `legacy_calibrated`)
+    3.  미측정 구간 기본값 (`default_fallback`: 완행 `120초`, 급행 정차 `105초` / 통과 `90초` — `GTX-A`, `인천1·2호선`, `김포도시철도`, `용인·의정부경전철` 206개 간선)
+*   **4종 빌드 타임 자동 검증 게이트 (`npm run generate:subway`)**:
+    1.  **시간 범위 검증**: 모든 간선 `45 ≤ sec ≤ 600`, `30 ≤ express_sec ≤ sec` 위반 시 빌드 실패(`exit 1`).
+    2.  **역명 미매칭 검증**: `measured_edges.json`·`edge_overrides.json` 내 모든 노선/역명이 `stations.json`에 존재하는지 검증.
+    3.  **그래프 연결성 검증**: 노선별 무방향 BFS로 고립·도달 불가 역이 0건인지 검증.
+    4.  **출처 통계 및 Diff 요약 리포트**: 출처별 간선 비율과 이전 `subway_data.json` 대비 추가/삭제 역, 급행 변경 역, 30초 이상 변동 구간을 자동 출력.
+*   **데이터 갱신 시점·주기·방식**:
+
+| 데이터 파일 | 갱신 주체 | 갱신 주기 / 시점 | 갱신 방식 |
+| :--- | :--- | :--- | :--- |
+| `json/measured_edges.json` | 자동 수집 스크립트 | **정기 월 1회** (또는 대규모 시간표·급행 개정 시 수시) | `SEOUL_SUBWAY_API_KEY=... npm run collect:edges` → `npm run generate:subway` |
+| `json/stations.json` | 공공 원본 교체 | **이벤트성** (신규 역 개통, 노선 연장, 역명 개정) / 분기 1회 점검 | 서울열린데이터광장/레일포털 최신 역정보 반영 → `npm run generate:subway` |
+| `json/stations_nm_alias.json` | 공공 원본 교체 | **이벤트성** (`OA-12764` 공식 역명·부역명 변경 시) | 공식 역코드/역명 참조 JSON 교체 → `npm run generate:subway` |
+| `json/edge_overrides.json` | 개발자 수동 | **긴급/임시** (개통 직후 1~4주 공백기 또는 오차 제보 시) | 해당 간선/급행 역만 최소 등록 → 다음 `collect:edges` 실측 승격 시 제거 |
+| `json/subway_data.json` | 자동 빌드 | **연동 자동** (1·2계층 파일 변경 시마다) | `npm run generate:subway` 실행 (4종 검증 게이트 통과 필수) |
+| `json/subway_transfer_info_v4.json` → `subway_transfer_data.json` | 원본 교체 + 빌드 | **이벤트성** (신규 환승역 개통·승강장 변경 시) | 새 버전(`v*`) 추가 후 `npm run generate:transfer` |
+
+*   **런타임 도착 시각 산출 (`RouteTrackerClient.tsx`)**:
+    *   1순위로 그래프 간선(`prev.edges`의 `express_sec` 또는 `sec`)을 참조하고, 직결 간선이 없을 때만 `adj_hm`/`adj_hm2` 또는 `hm`/`hm2` + 30초를 사용합니다.
+    *   현재 열차 상태에 따라 **진입(`60초`), 도착(`30초`), 출발(`0초`)의 초기 오프셋(`initialOffset`)**을 부여하고, API의 **정보수신일시(`recptnDt`, KST 기준)**를 기점으로 각 역의 도착 예정 시각을 도출합니다. 데이터가 완전히 누락된 구간은 임의 추정을 멈추고 `--:--`로 표기합니다.
 
 ### 5.2. 복잡한 노선(2호선 순환선 및 5호선 강동 분기) 예외 처리
 *   **2호선 무한 순환선 및 지선 분리**:
@@ -173,7 +188,7 @@ subway-tracker/
     *   **지선 필터링**: 성수지선(`211` + `211-n`) 및 신정지선(`234` + `234-n`) 열차는 현재역과 목적지(`bstatnNm`)에 따라 본선과 지선을 엄격히 분리해 불필요한 역이 노출되지 않도록 최적화했습니다.
 *   **5호선 강동 분기(마천 방면 / 하남검단산 방면) 대응**:
     *   **경로 필터링**: 강동역(548)에서 분기하는 5호선의 특성을 반영하여, 현재역 또는 목적지가 마천 지선(`P549~P555`)인 경우 하남검단산 본선(`549~558`)을 제거하고, 반대의 경우 마천 지선을 제거합니다.
-    *   **`hm2` 분기점 강제 매핑**: 둔촌동역(P549)의 물리적 이전 역이 강동역(548)임을 인식시키고, `distances.json`에서 해당 분기 구간 소요시간(1분 50초)을 추출해 `hm2` 필드에 정확히 강제 바인딩했습니다.
+    *   **분기 간선 직접 매핑**: 둔촌동역(P549)과 강동역(548)의 물리적 연결 간선은 `buildLineSegments` 토폴로지와 `measured_edges.json` 방향별 간선에 직접 저장되어 별도 하드코딩 없이 정확한 소요시간을 반환합니다.
 
 ### 5.3. 하이브리드 알림 시스템 (Web Push + Upstash QStash)
 *   **환경별 이원화 알림 전략 (`alarmActions.ts`)**:
@@ -241,36 +256,16 @@ Next.js App Router와 서버리스 함수 간의 경계를 보호하기 위한 �
     *   호선별 검색 결과(또는 호선 변경) 및 상·하행 정렬 순서 전환 시마다 `getDisplayGroups()`의 최상단 카드(`displayGroups[0]`)만 자동으로 열리도록(`setExpandedGroups(new Set([getGroupKey(nextDisplay[0])]))`) 일원화했습니다.
     *   고유 그룹 키(`${group.lineName}_${group.updnLine}`) 기반의 `Set<string>`을 사용하여 정렬 및 필터링 시 아코디언 상태가 오작동하지 않도록 방어했습니다.
 
-### 5.9. 지하철 시간표 원본 데이터 전처리 및 고속 표준화 파이프라인 (`scripts/preprocess_subway.py`)
-> ⏸️ **현재 상태 (ON HOLD)**: 전처리 스크립트(`scripts/preprocess_subway.py`)와 표준 JSON(`json/subway_standard_timetables.json`) 생성까지만 완료되었으며, 미지원 노선 커버리지 문제로 **Dexie.js 로컬 DB 적재 및 시간표 UI 연동은 현재 보류 중**입니다. 상세 현황 및 재개 조건은 `docs/TIMETABLE_FEATURE_ON_HOLD.md`를 참고하세요.
+### 5.9. [폐기 완료] 오프라인 시간표 조회 기능 및 전처리 산출물 정리
+> 🗑️ **상태 (폐기 완료)**: 미지원 노선 커버리지 문제로 보류되었던 오프라인 시간표 조회 기능(Dexie.js)은 **폐기 결정**되었습니다. 11개 노선(`1~9호선`, `경의중앙선`, `수인분당선`) 평일 181,669건의 역간 소요시간·급행 간선 중앙값/평균값을 `json/measured_edges.json`(247.1 KB)으로 1회 추출 완료한 뒤, 아래 대용량·미사용 자산(약 **56 MB**)을 저장소에서 완전히 삭제했습니다.
 
-*   **개발 배경 및 로컬 DB(`Dexie.js`) 적재 사전 최적화**:
-    *   공공데이터포털 및 코레일에서 배포하는 시간표 파일은 서울교통공사 테이블형 CSV와 코레일 2차원 열차 다이어그램 엑셀(`.xlsx`) 등 기관별 규격이 상이하며 수십만 행에 걸쳐 동일한 역명, 호선, 요일, 방향 키가 반복됩니다.
-    *   향후 클라이언트 IndexedDB(`Dexie.js`) 적재 속도와 네트워크 전송 효율을 극대화하기 위해, 이기종 원본을 단일 파이프라인으로 파싱하여 역/방향/요일 기준 1개 그룹 내 2차원 테이블 형태로 묶는 파이썬 전처리 엔진(`scripts/preprocess_subway.py`)을 구축했습니다.
-*   **이기종 원본 데이터 호환 및 고속 파싱**:
-    *   **서울교통공사 CSV**: `pandas.itertuples` 기반의 스트리밍 순회를 적용하여 42만 행 대용량 CSV를 2초대에 파싱하며, `cp949`/`utf-8` 인코딩 자동 감지 및 유연한 컬럼명 매핑(`호선`, `역사명`, `주중주말`, `방향`, `열차출발시간`, `열차도착시간`, `도착역`, `급행여부`, `열차코드`)을 지원합니다.
-    *   **코레일 2차원 엑셀(`.xlsx`)**: 시발역, 종착역, 열차번호 행의 동적 인덱스를 자동 탐색하고, 역별 도착·출발 2행 구조를 순회하여 종착역 도착 시각 누락 없이 정확히 파싱합니다.
-*   **5단계 데이터 정규화 및 정밀 예외 처리**:
-    1.  **역명 정규화 (`KORAIL_STATION_MAP`)**: 코레일 운전용 약칭 32개(`신인천`➔`인천`, `신길온`➔`신길온천`, `과천청`➔`정부과천청사`, `평촌동`➔`평촌` 등) 및 노선 개정 역명(`당고개`➔`불암산`, `별가람`➔`별내별가람`, `총신대`➔`총신대입구(이수)`)을 표준 역명으로 자동 매핑하고, `'서울역'`을 제외한 일반 `'역'` 접미사를 제거합니다.
-    2.  **요일 매핑 및 코레일 휴일 복제**: CSV(`DAY`➔`평일`, `SAT`➔`토요일`, `END`/`HOL`➔`휴일`)를 정규화하고, 토·일요일을 통합 운행하는 코레일의 '휴일' 엑셀 시트는 `토요일`과 `휴일` 양쪽 그룹으로 자동 복제 적재합니다.
-    3.  **무정차 통과역 필터링**: 시발역이 아닌 역(`is_orig == False`)에서 도착 시각은 비어있고 출발/통과 시각만 존재하는 행(`not has_arr and has_dep`)을 무정차 통과역으로 판별하여 시간표에서 제외합니다 (경의중앙선 급행 `K5702`의 효창공원앞, 강매 무정차 통과 등 완벽 필터링).
-    4.  **심야 막차 시각 보정**: 00시대 ➔ `hour: 24`, 01시대 ➔ `hour: 25`, 02시대 ➔ `hour: 26`으로 정규화하여 시간순 오름차순 정렬이 깨지지 않도록 보장합니다.
-    5.  **이기종 파일 간 열차 중복 제거 (Deduplication)**: 4호선 등 서울교통공사 CSV와 코레일 엑셀에 동일 열차가 중복 기재된 경우(예: 사당역 상행 `4006`과 `S4006`), `(hour, minute, train_digits)` 정규화 키를 통해 중복 레코드를 원천 차단합니다.
-*   **`columns` & `data` 분리 2차원 테이블 구조 도입 (용량 68.7% 절감)**:
-    *   48만 건의 도착 정보마다 `"hour"`, `"minute"`, `"destStation"`, `"isExpress"`, `"trainNo"` 키를 반복하는 대신, 역 단위 객체 내 `timetables: { "columns": [...], "data": [[5, "31", "왕십리", false, "K6000"], ...] }` 구조를 채택했습니다.
-    *   **용량 최적화 성과**: 기존 딕셔너리 반복 구조 대비 파일 용량이 **`72.28 MB`에서 `22.63 MB`로 약 68.7% 급감**했으며, 압축(`--compact`) 시 **`15.95 MB`**(Gzip **`1.58 MB`**)로 경량화되어 클라이언트 번들 및 PWA 캐싱 부담을 최소화했습니다.
-*   **스마트 경로 탐색 및 CLI 실행 가이드**:
-    *   스크립트 실행 위치(프로젝트 루트 또는 `scripts/` 폴더)를 자동 감지하여 `timetable/` 원본 폴더와 `json/subway_standard_timetables.json` 출력 경로를 지능적으로 해결합니다.
-    ```bash
-    # 기본 실행 (timetable 폴더 전체 파싱 후 json/subway_standard_timetables.json 생성)
-    python scripts/preprocess_subway.py
-
-    # Dexie.js 적재 및 PWA 캐싱용 단일 압축본 생성
-    python scripts/preprocess_subway.py -o json/subway_standard_timetables.min.json --compact
-
-    # 특정 노선 파일만 개별 추출
-    python scripts/preprocess_subway.py timetable/2026041619d94115bb0130.xlsx -o json/gyeongui.json
-    ```
+*   **삭제된 파일 목록**:
+    *   `json/subway_standard_timetables.json` (23 MB)
+    *   `timetable/` 원본 CSV/XLSX 4개 파일 (33 MB)
+    *   `scripts/preprocess_subway.py`
+    *   `docs/TIMETABLE_FEATURE_ON_HOLD.md`
+    *   구버전 보정 자산: `json/distances.json` (25 KB), `json/adjust.json` (6.1 KB)
+*   **향후 갱신 방식**: 시간표 원본 파일을 다시 커밋하지 않고, `npm run collect:edges`(실시간 위치 API `realtimePosition` 관측)로 `json/measured_edges.json`을 주기적으로 갱신합니다.
 
 ### 5.10. 수도권 전철 환승 정보 및 빠른 탑승 위치(출입문) 안내 기능
 *   **데이터 파이프라인 및 정규화 (`npm run generate:transfer` / `scripts/generate_transfer_data.js`)**:
@@ -374,25 +369,29 @@ PWA 콜드 스타트(홈 화면 실행 → 첫 화면 표시 → 실시간 도�
 
 기존 1차원 배열(`fr_code` 단순 정렬) 구조에서 발생하는 다중 분기 노선 왜곡, `distances.json` 역방향 매칭 누락, 급행(Express) 정차역 미반영 문제를 해결하기 위한 3단계 고도화 계획입니다.
 
-### 7.1. 데이터 파일 구성 변화 (기존 5개 파일 체계 유지)
-*   `json/stations.json` (유지): 역 기본 정보 원본
-*   `json/distances.json` (유지): 서울교통공사(1~8호선) 역간 거리·소요시간 원본 (양방향 매칭 적용)
-*   `json/stations_nm_alias.json` (유지): 역명 별칭 원본
-*   `json/adjust.json` (**확장 - Step 1 & 3**): 전 노선 주요 구간(일반·급행 포함 총 44개 구간)별 총 소요시간(`tot_hm`) 정의 파일로 확장하여 코레일·민자·외곽 노선(`01호선`, `03호선`, `04호선`, `09호선`, `경의선`, `경춘선`, `공항철도`, `수인분당선`, `서해선` 등) 소요시간 보정
-*   `json/subway_data.json` (**스키마 확장 - Step 2**): 기존 필드 하위 호환 유지 + 각 역 노드에 인접 역 연결 그래프 간선 배열(`edges: [{ to: string, sec: number, express_sec?: number }]`) 추가
+### 7.1. 최종 데이터 파일 구성 (3계층 체계 — Step 4 전환 완료)
+*   **[1계층] `json/stations.json`** (유지): 역 기본 정보 원본 마스터
+*   **[1계층] `json/stations_nm_alias.json`** (유지): 서울시 실시간 도착정보 API(`OA-12764`) 공식 역코드/괄호 부역명 참조 데이터 (696건)
+*   **[1계층] `json/measured_edges.json`** (신규): 자동 추출·수집된 방향별/종별(완행·급행) 역간 소요시간 및 급행 정차역 (1,342 간선, 247.1 KB)
+*   **[2계층] `json/edge_overrides.json`** (신규): 신규 개통 공백기·긴급 오차 패치 전용 최소 수동 오버라이드
+*   **[3계층] `json/subway_data.json`** (산출물): 앱이 실제로 읽는 유일한 통합 노선·그래프·소요시간 파일 (`edges: [{ to, sec, express_sec }]`, 799개 역, 1,548 간선)
+*   **폐기 완료**: `json/distances.json`, `json/adjust.json`, `json/subway_standard_timetables.json`, `timetable/`, `scripts/preprocess_subway.py`, `docs/TIMETABLE_FEATURE_ON_HOLD.md` (총 약 56 MB 절감)
 
 ### 7.2. 단계별 실행 과제 및 진행 상태
 *   **[완료] Step 1 (소요시간 매칭 오류 수정 및 전 노선 누락 구간 보완)**:
     *   `scripts/generate_subway_data.js`에서 `distances.json` 매칭 시 정방향·역방향 모두 탐색하도록 수정 완료 (1호선 서울역~청량리 등 복구).
-    *   `json/adjust.json`에 주요 노선·지선 구간별 표준 소요시간 추가(Step 3 급행 구간 포함 현재 총 44개 구간) 및 미정의 구간 기본 역간 소요시간(120초) Fallback 적용 완료.
+    *   `json/adjust.json`에 주요 노선·지선 구간별 표준 소요시간 추가(Step 3 급행 구간 포함 총 44개 구간) 및 미정의 구간 기본 역간 소요시간(120초) Fallback 적용 완료.
 *   **[완료] Step 2 (인접 리스트 그래프 `edges` 전환 및 다중 분기 탐색 엔진 구축)**:
     *   `scripts/generate_subway_data.js`에서 노선별 분기·순환·특수 역코드 토폴로지(1호선 연천/구로/금천구청/병점 분기, 2호선 본선 순환 및 성수/신정 분기, 5호선 강동 분기, 6호선 응암 단선 루프, 경의중앙선 효창공원앞 및 서울역/용산 분기, 경춘선 광운대/상봉 분기, 공항철도 마곡나루/청라국제도시/영종 번호 보정)를 반영하여 총 799개 역의 양방향/단방향 그래프 간선(`edges`) 생성 완료.
     *   `utils/subwayData.ts`의 `normalizeLineName`(경의중앙선↔경의선, 우이신설선↔우이신설경전철 매핑) 및 `getStationsForLine`을 그래프 BFS 최단 경로 탐색 기반으로 리팩토링하고, `components/RouteTrackerClient.tsx`에서 그래프 간선 소요시간(`edge.sec`)을 1순위로 참조하도록 개선 완료.
 *   **[완료] Step 3 (실시간 API 급행 `btrainSttus`/`directAt` 연동 및 하이브리드 급행 소요시간 산출)**:
-    *   **1단계 (`json/adjust.json` 급행 구간 확장 완료)**: `"is_express": true` 필드를 도입하여 급행 운행 노선(`01호선` 용산~동인천·서울역~천안, `04호선` 금정~오이도, `09호선` 김포공항~신논현~중앙보훈병원, `경의선`, `경춘선`, `공항철도`, `수인분당선`)의 급행 총 소요시간(`tot_hm`) 정의 완료.
-    *   **2단계 (`scripts/generate_subway_data.js` 급행 정차역 및 `express_sec` 산출 완료)**:
-        *   각 역 노드에 급행 정차 여부(`is_express: boolean`) 태깅 완료.
-        *   각 간선(`edges`)에 초기 급행 소요시간(`express_sec`: 통과역은 `sec - 45`초, 정차역은 `sec - 15`초)을 산출한 뒤, `adjust.json`에 `"is_express": true` 구간 데이터가 존재하면 해당 구간의 초기 `express_sec` 비율에 따라 `tot_hm`을 정밀 비례 배분하여 최종 `express_sec` 확정 완료.
-    *   **3단계 (API 파이프라인 및 UI 연동 완료)**:
-        *   실시간 도착 API(`btrainSttus`: 일반/급행/ITX/특급) 및 실시간 위치 API(`directAt`: 0/1/7)의 급행 여부를 `types/subway.ts`, `app/page.tsx`, `ArrivalCard.tsx`, `app/route/[trainNo]/page.tsx`, `Navigation.tsx`, `RouteTrackerClient.tsx`에 연결하고 `[급행]` 배지 렌더링 완료.
-        *   급행열차 경로 추적 시 간선의 `express_sec`를 누적하여 도착 예정 시각을 계산하고, 급행 통과역(`!is_express`이고 종착역이 아닌 역)은 타임라인에서 `통과` 배지로 표시하며 실제 정차역에만 도착 시각 및 알람 버튼 제공 완료.
+    *   실시간 도착 API(`btrainSttus`: 일반/급행/ITX/특급) 및 실시간 위치 API(`directAt`: 0/1/7)의 급행 여부를 `types/subway.ts`, `app/page.tsx`, `ArrivalCard.tsx`, `app/route/[trainNo]/page.tsx`, `Navigation.tsx`, `RouteTrackerClient.tsx`에 연결하고 `[급행]` 배지 및 급행 통과역 `통과` 배지 렌더링 완료.
+*   **[완료] Step 4 (3계층 구조 완전 전환, 4종 검증 게이트 도입 및 구버전 자산 폐기)**:
+    *   보유 평일 시간표(181,669건, 11개 노선)에서 완행 평균값·급행 정차쌍 중앙값 기반 소요시간을 추출해 `json/measured_edges.json`(1,342간선: `timetable_mean` 1,124 / `legacy_calibrated` 218) 및 `json/edge_overrides.json`으로 분리하고, `scripts/collect_realtime_edges.js`(`npm run collect:edges`) 자동 수집 파이프라인 추가.
+    *   `scripts/generate_subway_data.js`에 4종 검증 게이트(시간 범위, 미매칭 역명, 그래프 연결성, 출처 통계·Diff 요약)를 적용하고, 구버전·폐기 파일(`distances.json`, `adjust.json`, `subway_standard_timetables.json`, `timetable/`, `preprocess_subway.py`, `TIMETABLE_FEATURE_ON_HOLD.md`)을 완전 삭제.
+    *   **검증된 전 구간 누적 오차율(MAPE) 개선 성과 (전 → 후)**:
+        *   `01호선` 급행 `16.4% → 3.9%` (`-11.3분 → -2.6분`), 완행 `6.7% → 1.3%`
+        *   `04호선` 급행 `19.4% → 5.2%` (`-20.7분 → -5.6분`), 완행 `9.0% → 0.4%`
+        *   `09호선` 완행 `5.7% → 2.1%`, `수인분당선` 급행 `4.8% → 1.5%` / 완행 `5.6% → 0.6%`
+        *   `경의선` 급행 `22.2% → 6.8%` (`-31.5분 → -5.2분`), 완행 `6.2% → 2.6%`
+        *   단일 간선(`timetable_mean` 1,124건) 최대 반올림 편차: **`0.5초`**

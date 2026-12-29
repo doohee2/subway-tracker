@@ -1,0 +1,6 @@
+{
+  "description": "2계층 최소 수동 오버라이드 전용 파일. 신규 역 개통 직후 공백기(1~4주)나 긴급 오차 패치에만 사용하며, 실측 데이터(measured_edges.json)로 승격되면 항목을 제거합니다.",
+  "express_stops_add": {},
+  "express_stops_remove": {},
+  "edges": {}
+}
