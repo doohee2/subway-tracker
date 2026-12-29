@@ -76,7 +76,7 @@ const EXPRESS_STOP_NAMES = {
   '04호선': new Set([
     // 과천·안산선 급행 (금정~오이도) 및 서울 본선 연결
     '금정', '산본', '상록수', '중앙', '초지', '안산', '정왕', '오이도',
-    '범계', '평촌', '인덕원', '정부과천청사', ' 과천', '사당', '동작', '이촌', '서울역', '명동', '충무로', '동대문역사문화공원', '동대문', '혜화', '성신여대입구', '길음', '미아사거리', '창동', '노원', '상계', '당고개'
+    '범계', '평촌', '인덕원', '정부과천청사', '과천', '사당', '동작', '이촌', '서울역', '명동', '충무로', '동대문역사문화공원', '동대문', '혜화', '성신여대입구', '길음', '미아사거리', '창동', '노원', '상계', '당고개', '불암산'
   ]),
   '09호선': new Set([
     '김포공항', '마곡나루', '가양', '염창', '당산', '여의도', '노량진', '동작',
@@ -360,12 +360,18 @@ for (const line in lines) {
   // 1) 완행 adjust.json 적용 (!adj.is_express)
   const normalAdjusts = adjustData.filter((a) => a.line_num === line && !a.is_express);
   normalAdjusts.forEach((adj) => {
-    const pathCodes = findShortestPathCodes(
-      stationMap,
-      adjMap,
-      adj.station_name_start,
-      adj.station_name_end
-    );
+    const isLine2FullLoop =
+      line === '02호선' &&
+      isMatch(adj.station_name_start, '시청') &&
+      isMatch(adj.station_name_end, '충정로');
+    const pathCodes = isLine2FullLoop
+      ? segments[0]?.codes
+      : findShortestPathCodes(
+          stationMap,
+          adjMap,
+          adj.station_name_start,
+          adj.station_name_end
+        );
     if (!pathCodes || pathCodes.length < 2) return;
 
     const segmentCount = pathCodes.length - 1;
